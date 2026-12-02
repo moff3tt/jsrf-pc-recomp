@@ -41,6 +41,7 @@
 
 /* xboxrecomp runtime headers */
 #include <xbox/xboxrecomp.h>
+#include "video/nv2a_d3d11.h"   /* RECOMP_GPU=d3d11: GPU render back end */
 
 /*
  * If xboxrecomp.h is not an umbrella header in your setup, include
@@ -409,6 +410,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      * silently inert, and the one diagnostic that tells a hang from slowness
      * does nothing while appearing to be set. */
     xbox_WatchdogStart();
+
+    /* RECOMP_GPU=d3d11 draws the NV2A pushbuffers on the host GPU instead of
+     * the CPU rasteriser. Before the entry point: the back end must be in
+     * place before the first batch, and before the framebuffer window opens
+     * (it presents into that window). */
+    nv2a_d3d11_install();
 
     /* Step 7: Call the recompiled entry point */
     printf("\nStarting game...\n");

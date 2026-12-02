@@ -16,6 +16,10 @@ export RECOMP_PB_WALK=dma        # walk like the DMA engine; delivers GET per co
 export RECOMP_VBLANK=paced       # 60 Hz vblank interrupts
 export RECOMP_FB_WINDOW=1        # window showing the guest framebuffer
 export RECOMP_AC97_READY=1       # emulated APU (audio)
+# Draw on the host GPU (D3D11 back end) instead of the CPU rasteriser.
+# RECOMP_GPU= bash run.sh goes back to the CPU path; RECOMP_GPU_SCALE=2..8
+# raises the internal resolution.
+export RECOMP_GPU="${RECOMP_GPU-d3d11}"
 # RECOMP_WATCHDOG_SECS=N dumps registers and the guest stack after N seconds
 # and then EXITS (code 3) -- unconditionally: it is a timer, not a hang
 # detector. Pass it only once the game has stopped, to see where it is.
