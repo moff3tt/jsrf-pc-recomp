@@ -52,3 +52,8 @@ run*.err
 run*_fb*
 *.log
 shots/
+prof*.txt
+prof.out
+prof.err
+shots*/
+dumpnow

@@ -21,6 +21,13 @@ add_compile_definitions(
     NOMINMAX
 )
 
+# Symbols for Release (profiling, crash RIPs). /Z7 keeps debug info in each
+# object, so the parallel build never contends for one PDB.
+if(MSVC)
+    add_compile_options($<$<CONFIG:Release>:/Z7>)
+    add_link_options($<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
+endif()
+
 # ── xboxrecomp toolkit ──────────────────────────────────────────
 #
 # Option A: xboxrecomp as a subdirectory (simplest)
