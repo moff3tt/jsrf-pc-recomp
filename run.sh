@@ -14,6 +14,10 @@ cd "$(dirname "$0")"
 export RECOMP_PB_EXEC=1
 export RECOMP_PB_WALK=dma        # walk like the DMA engine; delivers GET per command
 export RECOMP_VBLANK=paced       # 60 Hz vblank interrupts
+# Hold each flip for its vblank, as the console's FLIP_STALL does. Without
+# it nothing limits the title to 60 Hz once the D3D11 back end presents
+# without waiting on the compositor: the attract demo ran at up to 136 fps.
+export RECOMP_FLIP_PACING="${RECOMP_FLIP_PACING-1}"
 export RECOMP_FB_WINDOW=1        # window showing the guest framebuffer
 export RECOMP_AC97_READY=1       # emulated APU (audio)
 # Reuse freed guest heap. Without it JSRF runs the 48 MB heap out after
