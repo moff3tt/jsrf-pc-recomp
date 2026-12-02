@@ -19,6 +19,12 @@ export RECOMP_AC97_READY=1       # emulated APU (audio)
 # Reuse freed guest heap. Without it JSRF runs the 48 MB heap out after
 # "Now Loading" (Beat.dat alloc fails -> JSRF_FATAL.ERR -> black screen).
 export RECOMP_HEAP_RECLAIM="${RECOMP_HEAP_RECLAIM-1}"
+# Honour SignalState writes to KEVENTs the title touches directly. D3D's
+# BlockUntilVerticalBlank (sub_0018CE50) clears the vblank event by writing
+# SignalState = 0 and then waits on it; without this the wait never blocks,
+# the CRI ADX server threads tick ~2000 times a second instead of 60, and
+# ADX's 20-second stall watchdog fires in well under a second.
+export RECOMP_TITLE_KEVENTS="${RECOMP_TITLE_KEVENTS-1}"
 # Draw on the host GPU (D3D11 back end) instead of the CPU rasteriser.
 # RECOMP_GPU= bash run.sh goes back to the CPU path; RECOMP_GPU_SCALE=2..8
 # raises the internal resolution.

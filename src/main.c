@@ -355,6 +355,18 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     printf("Initializing Xbox kernel replacement...\n");
     xbox_kernel_init();
 
+    /* Run file I/O completion routines at the issuing thread's next alertable
+     * wait, as the hardware does, not inside NtReadFile. CRI ADX's file
+     * server (sub_00140BA0) issues ReadFileEx, then checks its "read pending"
+     * flag before its SleepEx; run inline, the completion has already cleared
+     * the flag, the advance is skipped, and the stream never leaves the
+     * reading state -- title.adx starves, ADX restarts it every 20 s and JSRF
+     * ends on its fatal-error screen after "Now Loading". */
+    {
+        extern void xbox_SetDeferredIoApc(int on);
+        xbox_SetDeferredIoApc(1);
+    }
+
     /* Step 4: Set game directory for file I/O path translation */
     {
         extern void xbox_path_init(const char *game_dir, const char *save_dir);

@@ -204,6 +204,13 @@ loc_001914FC: ;
     g_ebp = ebp; g_seh_ebp = ebp; esp += 12; return; /* ret 8 */
 
 loc_00191501: ;
+    /* GPU far behind: D3D has cleared the event at device+0x2440 and patched
+     * software method 5 into the pushbuffer, whose GPU interrupt sets the
+     * event on the console. The executor does not deliver that interrupt, so
+     * with RECOMP_TITLE_KEVENTS (run.sh) the wait below would never end. Spin
+     * on the GPU's progress semaphore instead, as the "near" path at
+     * 0x001914E0 does; the executor advances it on its own thread. */
+    goto loc_001914E0;
     esi = edi + 0x2440;
     edi = MEM32(0x1C4018);
     /* nop */
@@ -232,4 +239,119 @@ loc_0019151F: ;
     g_eflags = (g_eflags & ~0x8C5u) | ((CMP_B(_fa, _fb)) ? 0x1u : 0u) | ((RECOMP_PARITY8((_fa) - (_fb))) ? 0x4u : 0u) | ((CMP_EQ(_fa, _fb)) ? 0x40u : 0u) | (((((uint32_t)((uint32_t)(_fas) - (uint32_t)(_fbs)) >> 31) != 0)) ? 0x80u : 0u) | ((((((uint32_t)(((uint32_t)(_fa) ^ (uint32_t)(_fb)) & ((uint32_t)(_fa) ^ (uint32_t)((_fa) - (_fb))))) >> 31) != 0)) ? 0x800u : 0u); /* flags across call boundary */
     g_ebp = ebp; g_seh_ebp = ebp; esp += 12; return; /* ret 8 */
 
+}
+
+/* ── CRI ADX lock: make it a real mutex ─────────────────────────────────
+ *
+ * ADX guards its shared state with a pair of callbacks it registers at init
+ * (sub_0013B330): lock = sub_0013B0A0, unlock = sub_0013B0E0, reached through
+ * the dispatchers sub_00141B60 / sub_00141B80. The lock keeps ONE global
+ * nesting count ([0x25EFA0]); the outermost entry saves the caller's priority
+ * and raises it to 15, the outermost exit puts it back.
+ *
+ * On the Xbox's single core that is mutual exclusion: nothing lower-priority
+ * runs while a priority-15 thread is runnable. On a multi-core host two
+ * threads enter together and share the count, so the first one out sees a
+ * non-zero count and keeps priority 15 for good. sub_001437B0 ("drop every
+ * lock level I hold before a blocking call") then loops "while my priority
+ * is 15, unlock" forever -- JSRF freezes on "Now Loading" right after
+ * Media\Disp\SprNorm1.dat, or ADX's stream state is trampled and the game
+ * lands on its own fatal-error screen (JSRF_FATAL.ERR).
+ *
+ * A host recursive lock taken around the guest lock restores the exclusion
+ * the count assumes. Depth is per thread, so an unlock by a thread that does
+ * not hold it (sub_001437B0 on a thread that is at 15 for another reason)
+ * still runs the guest body but releases nothing. */
+#include <windows.h>
+
+static CRITICAL_SECTION s_adx_cs;
+static INIT_ONCE        s_adx_once = INIT_ONCE_STATIC_INIT;
+static __declspec(thread) int t_adx_depth;
+
+static BOOL CALLBACK jsrf_adx_cs_init(PINIT_ONCE o, PVOID p, PVOID *c)
+{
+    (void)o; (void)p; (void)c;
+    InitializeCriticalSection(&s_adx_cs);
+    return TRUE;
+}
+
+/* Call the registered guest callback [fn_va](arg), as the generated
+ * dispatcher bodies do. */
+static void jsrf_adx_call(uint32_t fn_va, uint32_t arg_va, uint32_t ret_va,
+                          uint32_t site_va)
+{
+    uint32_t ebp = g_seh_ebp;
+    eax = MEM32(fn_va);
+    if (!eax)
+        return;
+    ecx = MEM32(arg_va);
+    {
+        uint32_t _icall_esp = g_esp;
+        PUSH32(esp, ecx);
+        g_ebp = ebp; g_seh_ebp = ebp;
+        { uint32_t _icall_target = eax; PUSH32(esp, ret_va);
+          RECOMP_ICALL_SAFE_AT(_icall_target, _icall_esp, site_va); }
+    }
+    POP32(esp, ecx);
+    g_ebp = ebp; g_seh_ebp = ebp;
+}
+
+/* ADX lock dispatcher (0x00141B60). */
+void sub_00141B60(void)
+{
+    InitOnceExecuteOnce(&s_adx_once, jsrf_adx_cs_init, NULL, NULL);
+    EnterCriticalSection(&s_adx_cs);
+    t_adx_depth++;
+    jsrf_adx_call(0x2615E8u, 0x2615ECu, 0x00141B72u, 0x00141B70u);
+    esp += 4;                                   /* ret */
+}
+
+/* ADX unlock dispatcher (0x00141B80). */
+void sub_00141B80(void)
+{
+    jsrf_adx_call(0x2615F0u, 0x2615F4u, 0x00141B92u, 0x00141B90u);
+    if (t_adx_depth > 0) {
+        t_adx_depth--;
+        LeaveCriticalSection(&s_adx_cs);
+    }
+    esp += 4;                                   /* ret */
+}
+
+/* ADX's second lock layer, with the same flaw one level up: sub_0013C460
+ * takes the lock only when its own global count [0x25EFEC] is 0, and
+ * sub_0013C480 drops it only when the count returns to 0. A second host
+ * thread sees a non-zero count, skips the lock and runs unguarded; its
+ * decrement can then leave the first thread holding the lock for good (the
+ * ADX server thread sub_0013B1C0 kept it while the main thread waited on it,
+ * frozen on "Now Loading" again). Hold the host lock across the whole
+ * count-and-lock step so the count is only touched by its owner. */
+void sub_0013C460(void)
+{
+    uint32_t ebp = g_seh_ebp;
+    InitOnceExecuteOnce(&s_adx_once, jsrf_adx_cs_init, NULL, NULL);
+    EnterCriticalSection(&s_adx_cs);
+    t_adx_depth++;
+    if (MEM32(0x25EFECu) == 0) {
+        g_ebp = ebp; g_seh_ebp = ebp;
+        PUSH32(esp, 0x0013C46Eu); RECOMP_ABI_CALL(0x00141B60u, sub_00141B60);
+    }
+    MEM32(0x25EFECu) = MEM32(0x25EFECu) + 1;
+    g_ebp = ebp; g_seh_ebp = ebp;
+    esp += 4;                                   /* ret */
+}
+
+void sub_0013C480(void)
+{
+    uint32_t ebp = g_seh_ebp;
+    MEM32(0x25EFECu) = MEM32(0x25EFECu) - 1;
+    if (MEM32(0x25EFECu) == 0) {
+        g_ebp = ebp; g_seh_ebp = ebp;
+        PUSH32(esp, 0x0013C48Du); RECOMP_ABI_CALL(0x00141B80u, sub_00141B80);
+    }
+    if (t_adx_depth > 0) {
+        t_adx_depth--;
+        LeaveCriticalSection(&s_adx_cs);
+    }
+    g_ebp = ebp; g_seh_ebp = ebp;
+    esp += 4;                                   /* ret */
 }
