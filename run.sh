@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Launch the recompiled JSRF with the bring-up settings.
+#
+#   bash run.sh               # run until closed; log in run.err
+#   SECS=45 bash run.sh       # stop after 45 s
+#
+# Every RECOMP_* switch is documented in
+# ../xboxrecomp/docs/runtime/environment-variables.md
+set -uo pipefail
+cd "$(dirname "$0")"
+
+# JSRF statically links the XDK's Direct3D: it writes NV2A pushbuffers
+# itself, so frames only exist if the executor runs them.
+export RECOMP_PB_EXEC=1
+export RECOMP_PB_WALK=dma        # walk like the DMA engine; delivers GET per command
+export RECOMP_VBLANK=paced       # 60 Hz vblank interrupts
+export RECOMP_FB_WINDOW=1        # window showing the guest framebuffer
+export RECOMP_AC97_READY=1       # emulated APU (audio)
+# RECOMP_WATCHDOG_SECS=N dumps registers and the guest stack after N seconds
+# and then EXITS (code 3) -- unconditionally: it is a timer, not a hang
+# detector. Pass it only once the game has stopped, to see where it is.
+
+if [[ -n "${SECS:-}" ]]; then
+    timeout "$SECS" ./build/Release/jsrf_recomp.exe > run.out 2> run.err
+else
+    ./build/Release/jsrf_recomp.exe > run.out 2> run.err
+fi
+echo "exit=$? (124 = SECS timeout, 3 = watchdog; log in run.err)"
