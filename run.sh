@@ -16,6 +16,9 @@ export RECOMP_PB_WALK=dma        # walk like the DMA engine; delivers GET per co
 export RECOMP_VBLANK=paced       # 60 Hz vblank interrupts
 export RECOMP_FB_WINDOW=1        # window showing the guest framebuffer
 export RECOMP_AC97_READY=1       # emulated APU (audio)
+# Reuse freed guest heap. Without it JSRF runs the 48 MB heap out after
+# "Now Loading" (Beat.dat alloc fails -> JSRF_FATAL.ERR -> black screen).
+export RECOMP_HEAP_RECLAIM="${RECOMP_HEAP_RECLAIM-1}"
 # Draw on the host GPU (D3D11 back end) instead of the CPU rasteriser.
 # RECOMP_GPU= bash run.sh goes back to the CPU path; RECOMP_GPU_SCALE=2..8
 # raises the internal resolution.

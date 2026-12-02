@@ -1,0 +1,13 @@
+# Debugging helpers
+
+Run from the project root (they read `game/default.xbe` and `src/recomp/gen/recomp_funcs.h`).
+
+- `prof.py <exe> <samples> <interval_s> [depth]` - samples every thread of the
+  running process, walks host stacks (dbghelp + the Release PDB) and prints the
+  most common stacks per thread. Recompiled guest functions show as `sub_XXXXXXXX`.
+  e.g. `python tools/prof.py jsrf_recomp.exe 30 0.3 30`
+- `xbe.py <xbe> <funcs.h> ret|<bytes> <addr>...` - `ret`: enclosing function and
+  the instructions before a return address; `<bytes>`: disassemble that many
+  bytes from the function containing each address.
+- `callers.py <hexaddr>...` - direct call/jmp sites and raw pointer references to
+  the given guest addresses.
