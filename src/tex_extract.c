@@ -20,8 +20,10 @@
  *
  * Decoding goes through the back end's own decoder (guest memory at a
  * scratch address), so the pixels, and the keys, are the ones the renderer
- * sees. Textures the game builds or changes at run time (graffiti you make,
- * movies, render targets) are not in the files: dump those while playing.
+ * sees. The graffiti sheets (Mark/PRESS/*.JTX) are bare DXT3 images, read
+ * whole (jtx_sheet). Textures the game builds or changes at run time
+ * (graffiti you make, movies, render targets) are not in the files: dump
+ * those while playing.
  */
 #include <windows.h>
 #include <stdint.h>
@@ -254,6 +256,45 @@ static size_t texture(const char *rel, const uint8_t *d, size_t a, size_t avail)
     return 32 + (size_t)need;
 }
 
+/* Mark/PRESS/JSRF_TEXS_<n>.JTX and JSRF_TEXSx<n>.JTX: the graffiti sheets,
+ * each a bare 1024x1024 DXT3 image (exactly 1 MB, no header). The game
+ * draws every tag in the world from one of them, by story stage: the plain
+ * sheets hold the crew's tags and the rival gangs' for that stage, the x
+ * sheets the extra-large pieces. Several numbers share a sheet. */
+#define JTX_W 1024u
+#define JTX_BYTES (JTX_W * JTX_W)
+
+static void jtx_sheet(const char *rel, const uint8_t *d, size_t len)
+{
+    char path[MAX_PATH], dir[MAX_PATH], *dot;
+    uint32_t *pix;
+    uint64_t key;
+
+    if (len != JTX_BYTES)
+        return;
+    s_textures++;
+    if ((pix = decode(d, JTX_BYTES, JTX_W, 0x0E)) == NULL) {
+        s_failed++;
+        return;
+    }
+    key = tex_pack_key(pix, JTX_W, JTX_W);
+    if (s_ncheck && in_check(key))
+        s_matched++;
+    snprintf(dir, sizeof dir, "%s\\%s", s_out, rel);
+    if ((dot = strrchr(dir, '.')) != NULL && dot > strrchr(dir, '\\'))
+        *dot = '\0';
+    fprintf(s_index, "%016llX,%s,0x0,00000000,%u,jtx,1,0x0E%s\n", (unsigned long long)key,
+            rel, JTX_W, s_ncheck && in_check(key) ? ",drawn" : "");
+    if (!written(key)) {
+        make_dirs(dir);
+        snprintf(path, sizeof path, "%s\\%ux%u_%016llX.png", dir, JTX_W, JTX_W,
+                 (unsigned long long)key);
+        if (tex_pack_save_png(path, pix, JTX_W, JTX_W))
+            s_unique++;
+    }
+    free(pix);
+}
+
 /* Every texture header in a file. JSRF keeps textures in NORM/MULT item
  * lists in most files, but a stage's level files (Stg10_00.dat ...) embed
  * them in their geometry data, at offsets only 2-byte aligned, so the scan
@@ -292,7 +333,7 @@ static void scan(const char *root, const char *rel)
             continue;
         }
         x = strrchr(fd.cFileName, '.');
-        if (!x || (_stricmp(x, ".dat") && _stricmp(x, ".bin")))
+        if (!x || (_stricmp(x, ".dat") && _stricmp(x, ".bin") && _stricmp(x, ".jtx")))
             continue;
         snprintf(full, sizeof full, "%s\\%s", root, sub);
         {
@@ -305,8 +346,12 @@ static void scan(const char *root, const char *rel)
             len = ftell(f);
             fseek(f, 0, SEEK_SET);
             if (len > 0 && (d = (uint8_t *)malloc((size_t)len)) != NULL) {
-                if (fread(d, 1, (size_t)len, f) == (size_t)len)
-                    scan_file(sub, d, (size_t)len);
+                if (fread(d, 1, (size_t)len, f) == (size_t)len) {
+                    if (!_stricmp(x, ".jtx"))
+                        jtx_sheet(sub, d, (size_t)len);
+                    else
+                        scan_file(sub, d, (size_t)len);
+                }
                 free(d);
             }
             fclose(f);
