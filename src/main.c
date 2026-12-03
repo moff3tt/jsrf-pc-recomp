@@ -327,6 +327,19 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     /* Step 2: Initialize Xbox memory layout */
     printf("Initializing Xbox memory layout...\n");
+    /* JSRF_RAM_MB=128 maps devkit-sized RAM (the heap then runs to 128 MB).
+     * With the retail 64 MB the 48 MB guest heap runs out loading the GG's
+     * Garage after Press Start (ptcl_ply.dat, a 2.4 MB request) and the title
+     * writes JSRF_FATAL.ERR. On the console the same data fits in 64 MB
+     * together with ~37 MB of contiguous memory, which lives in its own
+     * window here, so the emulated heap is using more than the console's
+     * does; until that is found, run.sh asks for 128. */
+    {
+        const char *mb = getenv("JSRF_RAM_MB");
+        extern void xbox_SetTotalRam(size_t bytes);
+        if (mb && atoi(mb) > 64)
+            xbox_SetTotalRam((size_t)atoi(mb) << 20);
+    }
     if (!xbox_MemoryLayoutInit(xbe_data, xbe_size)) {
         MessageBoxA(NULL, "Failed to initialize Xbox memory layout.\n"
                     "The required virtual address range may be unavailable.",
@@ -337,6 +350,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
     g_xbox_mem_offset = xbox_GetMemoryOffset();
     printf("Xbox memory mapped. Offset: 0x%llX\n", (unsigned long long)g_xbox_mem_offset);
+
+    /* USB controllers (RECOMP_USB). JSRF links XAPI's own input stack, which
+     * drives the MCPX OHCI host controllers directly: without the model the
+     * title finds no pad and "Please press Start" can never be answered. Needs
+     * guest memory mapped (it traps the OHCI register blocks). */
+    {
+        extern void xbox_OhciInit(void);
+        xbox_OhciInit();
+    }
 
     /* Bring up the emulated APU.
      *

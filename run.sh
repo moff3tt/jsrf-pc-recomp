@@ -33,6 +33,16 @@ export RECOMP_TITLE_KEVENTS="${RECOMP_TITLE_KEVENTS-1}"
 # RECOMP_GPU= bash run.sh goes back to the CPU path; RECOMP_GPU_SCALE=2..8
 # raises the internal resolution.
 export RECOMP_GPU="${RECOMP_GPU-d3d11}"
+# Controllers. JSRF links XAPI's own USB input stack, which drives the MCPX
+# OHCI controllers directly, so it needs the toolkit's controller model
+# (main.c calls xbox_OhciInit). CONTIG_AVOID_IMAGE keeps contiguous blocks
+# out of the image's physical range: XPP builds its HCCA and descriptors at
+# contiguous physical 0x82000, inside the image, and without this the model
+# read them out of .text and the pad never enumerated.
+export RECOMP_USB="${RECOMP_USB-1}"
+export RECOMP_CONTIG_AVOID_IMAGE="${RECOMP_CONTIG_AVOID_IMAGE-1}"
+# 128 MB RAM: with 64 the heap runs out loading the GG's Garage (see main.c).
+export JSRF_RAM_MB="${JSRF_RAM_MB-128}"
 # RECOMP_WATCHDOG_SECS=N dumps registers and the guest stack after N seconds
 # and then EXITS (code 3) -- unconditionally: it is a timer, not a hang
 # detector. Pass it only once the game has stopped, to see where it is.
