@@ -75,6 +75,7 @@ MANIFEST = "upscale_manifest.json"
 LEGACY_METHOD = "esrgan:realesrgan-x4plus-anime"    # outputs made before the manifest
 MAX_DRIFT = 48      # mean colour difference (0-255) past which an output is
                     # taken for another image; models themselves stay under 45
+NONE = " (single colour, none made)"
 KEY_RE = re.compile(r"_([0-9A-Fa-f]{16})\.png$")
 
 
@@ -500,7 +501,7 @@ def main():
             continue
         method = method_for(rel, rules)
         made = manifest.get(rel, LEGACY_METHOD if os.path.exists(out) else None)
-        if made == method and os.path.exists(out):
+        if made == method + NONE or (made == method and os.path.exists(out)):
             continue
         todo.append(Job(src, rel, args.out, scale, method))
     for key, path in overrides.items():
@@ -526,7 +527,7 @@ def main():
                         ready.append(job)
                     else:
                         skipped += 1
-                        record(job.rel, job.method)     # single colour: none wanted
+                        record(job.rel, job.method + NONE)  # single colour: none wanted
                         if os.path.exists(job.out):
                             os.remove(job.out)
                 except OSError as e:
