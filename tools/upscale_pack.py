@@ -26,7 +26,8 @@ What game textures need around the model:
     side bleeds in. The renderer clamps sprites half an original texel
     inside their box, which keeps out what an upscale blends across a
     sprite's edge from its atlas neighbours.
-  * Alpha goes through the model separately, as a grey image. Cut-out alpha
+  * Alpha is resized with Lanczos, not the model: fed a grey image the model
+    invents detail and fills in fine cut-outs (fences, grates). Cut-out alpha
     (only fully transparent or fully opaque texels: DXT1 holes, sprites) is
     thresholded back to hard edges.
   * The model is always x4; another --scale resizes its output down with
@@ -52,6 +53,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 ESRGAN = os.path.join(HERE, "realesrgan", "realesrgan-ncnn-vulkan.exe")
 MODEL_SCALE = 4
+MAX_DRIFT = 48      # mean colour difference (0-255) past which an output is
+                    # taken for another image; the model itself stays under 45
 
 
 def find_sources(srcs, include, min_size):
@@ -101,6 +104,17 @@ def bleed(rgb, alpha, passes=64):
     return np.clip(acc + 0.5, 0, 255).astype(np.uint8)
 
 
+def upscale_alpha(alpha, tw, th):
+    """Alpha at the output size: Lanczos, thresholded where the original is
+    cut-out (only 0 and 255)."""
+    if (alpha == 255).all():
+        return np.full((th, tw), 255, np.uint8)
+    out = np.asarray(Image.fromarray(alpha, "L").resize((tw, th), Image.LANCZOS))
+    if ((alpha == 0) | (alpha == 255)).all():
+        out = np.where(out >= 128, 255, 0).astype(np.uint8)
+    return out
+
+
 def pad_amount(w, h):
     return max(4, min(w, h) // 8)
 
@@ -137,43 +151,40 @@ class Job:
         rgb, alpha = a[..., :3], a[..., 3]
         if (a == a[0, 0]).all():
             return False                                    # one colour
-        self.opaque = bool((alpha == 255).all())
-        self.cutout = not self.opaque and bool(((alpha == 0) | (alpha == 255)).all())
         p = self.pad = pad_amount(self.w, self.h)
         wv, wh = tiles(a, 0), tiles(a, 1)
-        rgb = pad(bleed(rgb, alpha), p, wv, wh)
+        filled = bleed(rgb, alpha)
+        self.ref = filled.astype(np.float32)
+        rgb = pad(filled, p, wv, wh)
         self.rgb_in = os.path.join(stage_dir, "%06d_c.png" % idx)
         Image.fromarray(rgb, "RGB").save(self.rgb_in)
-        self.a_in = None
-        if not self.opaque:
-            al = pad(alpha, p, wv, wh)
-            self.a_in = os.path.join(stage_dir, "%06d_a.png" % idx)
-            Image.fromarray(np.repeat(al[..., None], 3, axis=2), "RGB").save(self.a_in)
+        self.alpha = alpha
         return True
 
     def finish(self, up_dir):
+        """Writes the output; False if what the upscaler gave back is not this
+        texture. Now and then, with the GPU busy elsewhere, it returns a blank
+        image or another file's, so each output is shrunk back to the
+        original's size and compared with it."""
         def load(path):
             im = Image.open(os.path.join(up_dir, os.path.basename(path)))
             p = self.pad * MODEL_SCALE
             return im.crop((p, p, im.width - p, im.height - p))
         tw, th = self.w * self.scale, self.h * self.scale
         rgb = load(self.rgb_in).convert("RGB")
+        back = np.asarray(rgb.resize((self.w, self.h), Image.BOX)).astype(np.float32)
+        seen = self.alpha > 0
+        if seen.any() and np.abs(back - self.ref)[seen].mean() > MAX_DRIFT:
+            return False
         if rgb.size != (tw, th):
             rgb = rgb.resize((tw, th), Image.LANCZOS)
-        if self.opaque:
-            alpha = np.full((th, tw), 255, np.uint8)
-        else:
-            al = load(self.a_in).convert("L")
-            if al.size != (tw, th):
-                al = al.resize((tw, th), Image.LANCZOS)
-            alpha = np.asarray(al)
-            if self.cutout:
-                alpha = np.where(alpha >= 128, 255, 0).astype(np.uint8)
+        alpha = upscale_alpha(self.alpha, tw, th)
         out = np.dstack([np.asarray(rgb), alpha])
         os.makedirs(os.path.dirname(self.out), exist_ok=True)
         tmp = self.out + ".tmp.png"
         Image.fromarray(out, "RGBA").save(tmp, optimize=False)
         os.replace(tmp, self.out)
+        return True
 
 
 def upscale_dir(stage, up, args):
@@ -238,29 +249,51 @@ def main():
         args.model if args.upscaler == "esrgan" else "lanczos"))
 
     done = skipped = 0
+    wrong = []
     for b in range(0, len(todo), args.batch):
-        batch = todo[b:b + args.batch]
-        with tempfile.TemporaryDirectory(prefix="jsrf_up_") as tmp:
-            stage, up = os.path.join(tmp, "in"), os.path.join(tmp, "out")
-            os.makedirs(stage)
-            os.makedirs(up)
-            ready = []
-            for i, job in enumerate(batch):
-                try:
-                    if job.prepare(stage, i):
-                        ready.append(job)
-                    else:
-                        skipped += 1
-                except OSError as e:
-                    print("  skip %s: %s" % (job.rel, e))
-            if not ready:
-                continue
+        d, s, f = run_batch(todo[b:b + args.batch], args)
+        done, skipped, wrong = done + d, skipped + s, wrong + f
+        print("  %d / %d" % (min(b + args.batch, len(todo)), len(todo)), flush=True)
+    for attempt in range(3):
+        if not wrong:
+            break
+        print("  %d came back wrong from the upscaler, again one at a time" % len(wrong))
+        retry, wrong = wrong, []
+        for job in retry:
+            d, _, f = run_batch([job], args)
+            done, wrong = done + d, wrong + f
+    for job in wrong:
+        print("  failed (wrong every time): %s" % job.rel)
+    print("done: %d upscaled, %d single-colour left out, %d failed" % (done, skipped, len(wrong)))
+    if wrong:
+        sys.exit(1)
+
+
+def run_batch(batch, args):
+    """Upscales one batch: (written, single-colour, came back wrong)."""
+    done = skipped = 0
+    wrong = []
+    with tempfile.TemporaryDirectory(prefix="jsrf_up_") as tmp:
+        stage, up = os.path.join(tmp, "in"), os.path.join(tmp, "out")
+        os.makedirs(stage)
+        os.makedirs(up)
+        ready = []
+        for i, job in enumerate(batch):
+            try:
+                if job.prepare(stage, i):
+                    ready.append(job)
+                else:
+                    skipped += 1
+            except OSError as e:
+                print("  skip %s: %s" % (job.rel, e))
+        if ready:
             upscale_dir(stage, up, args)
             for job in ready:
-                job.finish(up)
-                done += 1
-        print("  %d / %d" % (min(b + args.batch, len(todo)), len(todo)), flush=True)
-    print("done: %d upscaled, %d single-colour left out" % (done, skipped))
+                if job.finish(up):
+                    done += 1
+                else:
+                    wrong.append(job)
+    return done, skipped, wrong
 
 
 if __name__ == "__main__":
