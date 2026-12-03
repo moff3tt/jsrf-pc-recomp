@@ -20,6 +20,12 @@ export RECOMP_VBLANK=paced       # 60 Hz vblank interrupts
 export RECOMP_FLIP_PACING="${RECOMP_FLIP_PACING-1}"
 export RECOMP_FB_WINDOW=1        # window showing the guest framebuffer
 export RECOMP_AC97_READY=1       # emulated APU (audio)
+# No periodic SSL interrupt. JSRF's DirectSound programs SSL as a DSP
+# watchdog: when it fires, its DPC (0x001A2497) resets both DSPs and stalls
+# 10 ms (sub_001A1BC6). The stubbed DSP never holds it off, so with the tick
+# that ran every 43 ms: holes in the music and a timer thread (vblank, every
+# DPC) blocked a fifth of the time.
+export RECOMP_APU_SSL_TICK="${RECOMP_APU_SSL_TICK-0}"
 # Reuse freed guest heap. Without it JSRF runs the 48 MB heap out after
 # "Now Loading" (Beat.dat alloc fails -> JSRF_FATAL.ERR -> black screen).
 export RECOMP_HEAP_RECLAIM="${RECOMP_HEAP_RECLAIM-1}"
