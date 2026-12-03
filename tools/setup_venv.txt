@@ -1,0 +1,19 @@
+Python environment for tools/upscale_pack.py's PyTorch models (OpenModelDB
+.pth/.safetensors files in tools/models). Real-ESRGAN's Vulkan build and
+lanczos need only numpy and Pillow; everything else needs this.
+
+    py -3.14 -m venv tools/.venv
+    tools/.venv/Scripts/python -m pip install spandrel numpy pillow
+    tools/.venv/Scripts/python -m pip install --force-reinstall --no-deps torch torchvision --index-url https://download.pytorch.org/whl/cu128
+
+The last line must come after spandrel: spandrel pulls PyPI's torchvision,
+which replaces the CUDA build of torch with the CPU one. Check with
+    tools/.venv/Scripts/python -c "import torch; print(torch.cuda.is_available())"
+
+Models used by tools/upscale_rules.txt (download into tools/models; check each
+licence before shipping a pack made with it):
+    4xHDcube3_500k.pth          github.com/Venomalia/HDcube (v3)        CC-BY-NC-SA-4.0
+    4xHDcubeDigital-A/-B.pth    github.com/Venomalia/HDcube (v4Digital)
+    1x-DXTDecompressor-Source-V3.pth  openmodeldb.info/models/1x-DXTDecompressor-Source-V3  WTFPL
+    4x-PBRify_UpscalerV4.pth    github.com/Kim2091/Kim2091-Models        CC0-1.0
+spandrel loads .pth files with a restricted unpickler: tensors only, no code.

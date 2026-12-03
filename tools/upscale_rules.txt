@@ -1,0 +1,19 @@
+# Which upscaler each texture gets (tools/upscale_pack.py). One rule per line:
+#     <path pattern>  <method>
+# Paths are as under texture_extract (Stage/stg21_00/512x512_<key>.png);
+# the first matching line wins. Methods are described in upscale_pack.py:
+# lanczos, esrgan:<model>, a model file in tools/models, or steps joined by +.
+#
+# Compared 12-03 on the logo, menu lettering, cars, walls and characters
+# (upscale_pack.py --compare): HDcube3, trained on GameCube/Wii textures
+# with the same DXT1 compression as JSRF's, keeps the art as drawn: outlines,
+# surface grain and colours. Real-ESRGAN's anime model is crisper but
+# restyles everything: it inks black outlines onto characters and cracks onto
+# walls that are not there. No model can read lettering a few texels tall
+# (the logo's "JET SET RADIO FUTURE", button letters): paint those over in
+# texture_overrides (upscale_pack.py --edit <pattern>).
+#
+# HDcube3's licence is CC-BY-NC-SA-4.0: fine for a free pack, credit
+# Venomalia, not for sale.
+
+*    4xHDcube3_500k

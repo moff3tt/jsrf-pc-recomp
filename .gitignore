@@ -67,3 +67,7 @@ rawdump/
 tools/realesrgan/
 upscale.log
 __pycache__/
+tools/.venv/
+tools/models/
+texture_overrides/*
+!texture_overrides/README.txt
