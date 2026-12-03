@@ -65,3 +65,4 @@ texture_extract/
 extract.err
 rawdump/
 tools/realesrgan/
+upscale.log
