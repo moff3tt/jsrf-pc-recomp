@@ -452,6 +452,24 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     g_xbox_mem_offset = xbox_GetMemoryOffset();
     printf("Xbox memory mapped. Offset: 0x%llX\n", (unsigned long long)g_xbox_mem_offset);
 
+    /* --extract-textures <dir> [--check <dump dir>]: write the game files'
+     * textures as texture-pack PNGs and exit (tex_extract.c). Needs only
+     * guest memory, for the back end's decoder. */
+    {
+        extern int jsrf_extract_textures(const char *out, const char *check);
+        int i;
+        for (i = 1; i < __argc; i++)
+            if (strcmp(__argv[i], "--extract-textures") == 0) {
+                const char *out = i + 1 < __argc ? __argv[i + 1] : "texture_extract";
+                const char *check = NULL;
+                int k;
+                for (k = 1; k + 1 < __argc; k++)
+                    if (strcmp(__argv[k], "--check") == 0)
+                        check = __argv[k + 1];
+                return jsrf_extract_textures(out, check);
+            }
+    }
+
     /* USB controllers (RECOMP_USB). JSRF links XAPI's own input stack, which
      * drives the MCPX OHCI host controllers directly: without the model the
      * title finds no pad and "Please press Start" can never be answered. Needs
