@@ -42,6 +42,7 @@
 /* xboxrecomp runtime headers */
 #include <xbox/xboxrecomp.h>
 #include "video/nv2a_d3d11.h"   /* RECOMP_GPU=d3d11: GPU render back end */
+#include "platform/recomp_config.h"   /* jsrf.ini */
 
 /*
  * If xboxrecomp.h is not an umbrella header in your setup, include
@@ -288,6 +289,100 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+/* ── Settings ──────────────────────────────────────────────── */
+
+/* What JSRF needs to run at all. Not a player's choice, so not in jsrf.ini;
+ * the environment still overrides any of them for testing
+ * (RECOMP_GPU_SHADER_CACHE= bash run.sh, and so on). Every switch is
+ * documented in ../xboxrecomp/docs/runtime/environment-variables.md. */
+static const char *const k_jsrf_defaults[] = {
+    /* JSRF statically links the XDK's Direct3D: it writes NV2A pushbuffers
+     * itself, so frames only exist if the executor runs them. */
+    "RECOMP_PB_EXEC=1",
+    "RECOMP_PB_WALK=dma",          /* walk like the DMA engine; GET per command */
+    "RECOMP_VBLANK=paced",         /* 60 Hz vblank interrupts */
+    /* Hold each flip for its vblank, as the console's FLIP_STALL does.
+     * Without it nothing limits the title to 60 Hz once the D3D11 back end
+     * presents without waiting on the compositor (the attract demo ran at
+     * up to 136 fps), and the game logic is tied to the frame rate. */
+    "RECOMP_FLIP_PACING=1",
+    "RECOMP_FB_WINDOW=1",          /* the game window */
+    "RECOMP_AC97_READY=1",         /* emulated APU (audio) */
+    /* No periodic SSL interrupt. JSRF's DirectSound programs SSL as a DSP
+     * watchdog: when it fires, its DPC (0x001A2497) resets both DSPs and
+     * stalls 10 ms (sub_001A1BC6). The stubbed DSP never holds it off, so
+     * with the tick: holes in the music and a timer thread blocked a fifth
+     * of the time. */
+    "RECOMP_APU_SSL_TICK=0",
+    /* Reuse freed guest heap. Without it JSRF runs the heap out after
+     * "Now Loading" (Beat.dat alloc fails -> JSRF_FATAL.ERR). */
+    "RECOMP_HEAP_RECLAIM=1",
+    /* Honour SignalState writes to KEVENTs the title touches directly. D3D's
+     * BlockUntilVerticalBlank (sub_0018CE50) clears the vblank event by
+     * writing SignalState = 0 and then waits on it; without this the CRI ADX
+     * server threads spin and ADX's stall watchdog fires. */
+    "RECOMP_TITLE_KEVENTS=1",
+    "RECOMP_GPU=d3d11",            /* jsrf.ini [graphics] renderer */
+    /* Keep the back end's compiled shaders between runs. */
+    "RECOMP_GPU_SHADER_CACHE=shader_cache",
+    /* Controllers. JSRF links XAPI's own USB input stack, which drives the
+     * MCPX OHCI controllers directly (xbox_OhciInit below). XPP builds its
+     * HCCA and descriptors at contiguous physical 0x82000, inside the image;
+     * CONTIG_AVOID_IMAGE keeps contiguous blocks out of it, or the model
+     * reads them out of .text and the pad never enumerates. */
+    "RECOMP_USB=1",
+    "RECOMP_CONTIG_AVOID_IMAGE=1",
+    /* 128 MB RAM: with 64 the heap runs out loading the GG's Garage. */
+    "JSRF_RAM_MB=128",
+    NULL
+};
+
+/* Written to jsrf.ini on the first run. A launcher edits the same keys. */
+static const char k_jsrf_ini[] =
+"; Jet Set Radio Future (recompiled) settings.\n"
+";\n"
+"; Delete a line, or leave its value empty, to use the default. An\n"
+"; environment variable of the same name overrides this file (see\n"
+"; xboxrecomp docs/runtime/environment-variables.md).\n"
+"\n"
+"[graphics]\n"
+"; gpu (Direct3D 11) or cpu (software, slow; for debugging)\n"
+"renderer = gpu\n"
+"; Internal resolution as a multiple of 640x480: 1-8. The main cost on the\n"
+"; graphics card: 2 suits integrated graphics, 3-4 a mid-range card.\n"
+"resolution_scale = 2\n"
+"; Sharpens 3D surfaces seen at an angle: 0 (off), 2, 4, 8 or 16. Cheap.\n"
+"anisotropic_filtering = 16\n"
+"; Wait for the monitor's refresh when presenting: on or off. The game is\n"
+"; paced to 60 fps either way; on can remove tearing.\n"
+"vsync = off\n"
+"\n"
+"[display]\n"
+"; Start fullscreen (F11 toggles while playing): on or off\n"
+"fullscreen = off\n"
+"; Window size as a multiple of 640x480: 1-8\n"
+"window_scale = 2\n"
+"\n"
+"[input]\n"
+"; A controller is recommended. Keyboard as a controller: on or off\n"
+"keyboard = off\n"
+"\n"
+"; Any runtime switch by its own name, for testing:\n"
+"; [env]\n"
+"; RECOMP_GPU_SPRITE_CLAMP = 0\n";
+
+/* Environment (strongest), then jsrf.ini, then k_jsrf_defaults. Before
+ * anything reads a switch. */
+static void load_settings(void)
+{
+    const char *path = recomp_config_path("jsrf.ini");
+    recomp_config_write_default(path, k_jsrf_ini);
+    if (!recomp_config_load(path, recomp_config_std_keys, recomp_config_std_key_count,
+                            NULL, 0))
+        fprintf(stderr, "[CONFIG] no %s; using the defaults\n", path);
+    recomp_config_defaults(k_jsrf_defaults);
+}
+
 /* ── WinMain ───────────────────────────────────────────────── */
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
@@ -304,6 +399,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Unbuffered output for immediate visibility during debugging */
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
+
+    load_settings();
 
     printf("=== Jet Set Radio Future - Static Recompilation ===\n");
     printf("Loading XBE...\n");
