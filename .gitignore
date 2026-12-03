@@ -57,3 +57,4 @@ prof.out
 prof.err
 shots*/
 dumpnow
+shader_cache/

@@ -33,6 +33,9 @@ export RECOMP_TITLE_KEVENTS="${RECOMP_TITLE_KEVENTS-1}"
 # RECOMP_GPU= bash run.sh goes back to the CPU path; RECOMP_GPU_SCALE=2..8
 # raises the internal resolution.
 export RECOMP_GPU="${RECOMP_GPU-d3d11}"
+# Keep the back end's specialised pixel shaders between runs (one small file
+# per combiner setup); RECOMP_GPU_SHADER_CACHE= bash run.sh compiles afresh.
+export RECOMP_GPU_SHADER_CACHE="${RECOMP_GPU_SHADER_CACHE-shader_cache}"
 # Controllers. JSRF links XAPI's own USB input stack, which drives the MCPX
 # OHCI controllers directly, so it needs the toolkit's controller model
 # (main.c calls xbox_OhciInit). CONTIG_AVOID_IMAGE keeps contiguous blocks
