@@ -351,6 +351,13 @@ static const char *const k_jsrf_defaults[] = {
      * HCCA and descriptors at contiguous physical 0x82000, inside the image;
      * CONTIG_AVOID_IMAGE keeps contiguous blocks out of it, or the model
      * reads them out of .text and the pad never enumerates. */
+    /* Mouse look: the mouse layer only moves the right stick; keys and mouse
+     * buttons come from the keyboard layouts (apply_key_layout). JSRF only
+     * enters its first-person look on a strong push (half throw is not
+     * enough; checked in the Garage), so any mouse movement pushes the stick
+     * at least 60% of the way. */
+    "RECOMP_MKB_KEYS=0",
+    "RECOMP_MKB_DZ=0.6",
     "RECOMP_USB=1",
     "RECOMP_CONTIG_AVOID_IMAGE=1",
     /* 128 MB RAM: with 64 the heap runs out loading the GG's Garage. */
@@ -422,6 +429,20 @@ static const char k_jsrf_ini[] =
 "; keyboard (no mouse: WASD, arrows look, Space/K/J/I = A/B/X/Y, Q/E\n"
 "; triggers); or classic (the toolkit's Z/X/C/V map).\n"
 "layout = keyboard_mouse\n"
+"; Mouse look (the right stick, JSRF's first-person look): on or off\n"
+"keyboard_mouse = on\n"
+"\n"
+"[mouse]\n"
+"; Hold this to look around with the mouse (mouse3 = middle button; any key\n"
+"; name from [controls]). Empty: the mouse always looks, which in JSRF\n"
+"; switches to first person whenever the mouse moves.\n"
+"look_hold = mouse3\n"
+"; Look speed: 1 is the default, 2 twice as fast\n"
+"sensitivity = 1\n"
+"invert_y = off\n"
+"; Average the mouse over this many milliseconds (0-500): a steady look\n"
+"; even when the mouse moves slowly\n"
+"smoothing = 50\n"
 "\n"
 "[controls]\n"
 "; Change single keys of the layout above. Each line is a controller button\n"
