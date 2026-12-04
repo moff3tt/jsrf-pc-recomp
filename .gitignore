@@ -84,3 +84,6 @@ ws_*/
 tests/saves/
 tests/out/
 tests/scenarios/*/ref/
+
+# F12 screenshots
+screenshots/

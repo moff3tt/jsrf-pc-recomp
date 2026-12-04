@@ -366,6 +366,14 @@ static const char *const k_jsrf_defaults[] = {
     "RECOMP_CONTIG_AVOID_IMAGE=1",
     /* 128 MB RAM: with 64 the heap runs out loading the GG's Garage. */
     "JSRF_RAM_MB=128",
+    /* Play-testing ([debug] in jsrf.ini): a log beside the exe (output has
+     * nowhere else to go in a program started from Explorer), F12 marks and
+     * screenshots, a line for every frame that takes 50 ms or more, and
+     * thread stacks after 20 s without a frame. */
+    "RECOMP_LOG_FILE=jsrf.log",
+    "RECOMP_SCREENSHOT_DIR=screenshots",
+    "RECOMP_HITCH_MS=50",
+    "RECOMP_HANG_DUMP=20",
     NULL
 };
 
@@ -489,6 +497,17 @@ static const char k_jsrf_ini[] =
 "; round: a diagonal is no faster than straight; full: square diagonals\n"
 "diagonal =\n"
 "\n"
+"[debug]\n"
+"; For play-testing. The log of the last run (the one before it is kept as\n"
+"; jsrf.prev.log); empty for none\n"
+"log_file = jsrf.log\n"
+"; F12 writes a mark in the log and saves a screenshot in this folder\n"
+"screenshot_dir = screenshots\n"
+"; Log every frame that takes this many milliseconds or more (0: off)\n"
+"hitch_ms = 50\n"
+"; Log every thread's stack after this many seconds without a frame (0: off)\n"
+"hang_dump = 20\n"
+"\n"
 "; Any runtime switch by its own name, for testing:\n"
 "; [env]\n"
 "; RECOMP_GPU_SPRITE_CLAMP = 0\n";
@@ -572,6 +591,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     setvbuf(stderr, NULL, _IONBF, 0);
 
     load_settings();
+    recomp_config_open_log();
 
     printf("=== Jet Set Radio Future - Static Recompilation ===\n");
     printf("Loading XBE...\n");
