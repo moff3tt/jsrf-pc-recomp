@@ -363,6 +363,10 @@ static const char *const k_jsrf_defaults[] = {
     "RECOMP_MKB_KEYS=0",
     "RECOMP_MKB_DZ=0.6",
     "RECOMP_USB=1",
+    /* One player: any connected controller drives it, so a remapper's
+     * virtual pad (DS4Windows, Steam Input) or Windows' slot order cannot
+     * leave the held pad unread. */
+    "RECOMP_PAD_MERGE=1",
     "RECOMP_CONTIG_AVOID_IMAGE=1",
     /* 128 MB RAM: with 64 the heap runs out loading the GG's Garage. */
     "JSRF_RAM_MB=128",
