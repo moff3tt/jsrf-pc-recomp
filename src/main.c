@@ -78,8 +78,59 @@ extern RECOMP_TLS int g_fp_cmp;
 extern RECOMP_TLS RecompXmm g_xmm0, g_xmm1, g_xmm2, g_xmm3;
 extern RECOMP_TLS RecompXmm g_xmm4, g_xmm5, g_xmm6, g_xmm7;
 extern ptrdiff_t g_xbox_mem_offset;
+void mcpx_apu_dump_voices(const char *why);   /* apu/apu.h */
 
-/* ── XBE Constants ─────────────────────────────────────────── */
+/* RECOMP_HANG_DUMP hook. JSRF has frozen in DirectSound's sub_001A3E58,
+ * spinning in its inlined wait (sub_001A308E) for bit 15 of a buffer's
+ * flags word (+0x12) to clear: sub_001A39EF sets it when it stops the
+ * buffer's voices, and the idle-voice interrupt path (sub_001A2E2E) clears
+ * it. In that loop the buffer's address is the guest ecx, which the loop
+ * reloads from thread-local storage at [rsi + rdx]. Print the buffer and
+ * the APU's voice lists, to see which voice never reported idle. */
+static void jsrf_hang_buffer(const CONTEXT *c);
+
+static void jsrf_hang_hook(const char *top, const void *context)
+{
+    const CONTEXT *c = (const CONTEXT *)context;
+
+    if (!top) {
+        mcpx_apu_dump_voices("hang");
+        return;
+    }
+    if (strcmp(top, "sub_001A3E58") != 0 || !c)
+        return;
+    __try {
+        jsrf_hang_buffer(c);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        fprintf(stderr, "[HANG] DirectSound buffer: unreadable\n");
+    }
+}
+
+static void jsrf_hang_buffer(const CONTEXT *c)
+{
+    uint32_t obj, i;
+
+    obj = *(const uint32_t *)(uintptr_t)(c->Rsi + c->Rdx);
+    fprintf(stderr, "[HANG] DirectSound buffer 0x%08X (rdx=%llX):\n", obj,
+            (unsigned long long)c->Rdx);
+    if (obj < 0x10000 || obj >= 0x04000000)
+        return;
+    for (i = 0; i < 0x90; i += 16) {
+        const uint32_t *w = (const uint32_t *)((uintptr_t)obj + i + g_xbox_mem_offset);
+        fprintf(stderr, "[HANG]   +%02X: %08X %08X %08X %08X\n", i, w[0], w[1], w[2], w[3]);
+    }
+    {
+        uint32_t p = *(const uint32_t *)((uintptr_t)obj + 0x68 + g_xbox_mem_offset);
+        if (p >= 0x10000 && p < 0x04000000)
+            for (i = 0; i < 0x40; i += 16) {
+                const uint32_t *w = (const uint32_t *)((uintptr_t)p + i + g_xbox_mem_offset);
+                fprintf(stderr, "[HANG]   [+68]+%02X: %08X %08X %08X %08X\n", i,
+                        w[0], w[1], w[2], w[3]);
+            }
+    }
+}
+
+/* ── XBE Constants─────────────────────────────────────────── */
 
 /*
  * TODO: Set these from your xbe_parser output.
@@ -328,6 +379,10 @@ static const char *const k_jsrf_defaults[] = {
      * a nudge it lost to the wall every so often and pale patches of bare
      * wall flashed through as the camera swayed. */
     "RECOMP_GPU_BLEND_ZBIAS=8",
+    /* JSRF draws only 4:3. In 16:9 its camera culling is widened
+     * (jsrf_overrides.c jsrf_hor_plus_planes) and the back end presses each
+     * 4:3 draw to fit, a wider view instead of a stretched one. */
+    "RECOMP_VIDEO_HOR_PLUS=1",
     /* Keep the back end's compiled shaders between runs. */
     "RECOMP_GPU_SHADER_CACHE=shader_cache",
     /* Controllers. JSRF links XAPI's own USB input stack, which drives the
@@ -391,9 +446,12 @@ static const char k_jsrf_ini[] =
 "monitor = 0\n"
 "; Window size as a multiple of 640x480 (1-8), when resolution is empty\n"
 "window_scale = 2\n"
-"; 16:9 widescreen: on or off. JSRF draws a wider view itself when the\n"
-"; console is set to widescreen; off shows the original 4:3.\n"
+"; 16:9 widescreen: on or off; off shows the original 4:3 with bars at\n"
+"; the sides.\n"
 "widescreen = on\n"
+"; In 16:9: on shows more of the world at the sides, menus and HUD kept\n"
+"; 4:3 in the middle; off stretches the 4:3 picture instead.\n"
+"hor_plus = on\n"
 "\n"
 "[input]\n"
 "; A controller is recommended. Keyboard as a controller: on or off\n"
@@ -597,6 +655,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      * place before the first batch, and before the framebuffer window opens
      * (it presents into that window). */
     nv2a_d3d11_install();
+    nv2a_d3d11_set_hang_hook(jsrf_hang_hook);
 
     /* Step 7: Call the recompiled entry point */
     printf("\nStarting game...\n");

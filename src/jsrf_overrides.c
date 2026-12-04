@@ -10,6 +10,7 @@
 #include "recomp/gen/recomp_funcs.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 /* kernel/nv2a_backend.h -- declared here so src/kernel need not be on the
  * include path. */
@@ -355,3 +356,163 @@ void sub_0013C480(void)
     g_ebp = ebp; g_seh_ebp = ebp;
     esp += 4;                                   /* ret */
 }
+
+/* Hor+ widescreen (RECOMP_VIDEO_WIDESCREEN=1 with RECOMP_VIDEO_HOR_PLUS=1).
+ * JSRF fixes its horizontal field of view at 90 degrees (projection m00 = 1,
+ * m11 = width / height, built in sub_00153EC0) and culls against that. The
+ * D3D11 back end presses every 4:3 draw to 3/4 of its width (nv2a_d3d11.c
+ * hor_plus_squeeze), so the picture shows x/w out to +-4/3; here the culling
+ * planes open to match, or objects past the old edges would not be drawn.
+ *
+ * sub_00153A90 sets the camera's culling planes, one (cos-normalised) pair
+ * per side, read only by the sphere test sub_00153B70:
+ *   0x264E80/84: x <= 0 side: secant, -tan;  0x264E88/8C: x > 0: secant, tan
+ * A sphere at (x, z) with radius r is kept while |x| - r * sec < z * tan. */
+static int jsrf_hor_plus(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *w = getenv("RECOMP_VIDEO_WIDESCREEN"), *h = getenv("RECOMP_VIDEO_HOR_PLUS");
+        on = w && w[0] == '1' && h && h[0] == '1';
+    }
+    return on;
+}
+
+static void jsrf_hor_plus_planes(void)
+{
+    float t, s;
+    if (!jsrf_hor_plus())
+        return;
+    /* In play: sec 1.25948, tan 0.765577 (= projection m23, the w scale). */
+    t = MEMF(0x264E8Cu) * (4.0f / 3.0f);
+    s = sqrtf(1.0f + t * t);
+    MEMF(0x264E80u) = s;
+    MEMF(0x264E84u) = -t;
+    MEMF(0x264E88u) = s;
+    MEMF(0x264E8Cu) = t;
+}
+
+/**
+ * sub_00153A90
+ * Generated body, plus jsrf_hor_plus_planes before the epilogue.
+ * Original: 0x00153A90 - 0x00153B6C (220 bytes, 60 insns)
+ * CC: cdecl, 0 params, returns int_or_void
+ * Frame: fpo_leaf
+ */
+void sub_00153A90(void)
+{
+    uint32_t ebp = 0;
+    ebp = g_ebp;  /* frameless: caller's frame */
+    uint32_t _fa = 0, _fb = 0;
+    int32_t _fas = 0, _fbs = 0;
+    (void)_fa; (void)_fb; (void)_fas; (void)_fbs;
+    int _cf = 0; /* carry flag */
+    #define fp_push(v) do { double _fp_value = (v); \
+        g_fp_top = (g_fp_top + 7u) & 7u; \
+        g_fp_stack[g_fp_top] = _fp_value; } while (0)
+    #define fp_pop() (g_fp_top = (g_fp_top + 1u) & 7u)
+    #define fp_top() g_fp_stack[g_fp_top]
+    #define fp_st(i) g_fp_stack[(g_fp_top + (i)) & 7u]
+    #define fp_st1() fp_st(1)
+    ebp = g_seh_ebp; /* fpo_leaf: inherit caller's frame */
+
+loc_00153A90: ;
+    PUSH32(esp, ecx);
+    PUSH32(esp, esi);
+    esi = ecx;
+    PUSH32(esp, edi);
+    edi = MEM32(esi + 0x48);
+    if (((1) & 31u)) _cf = (int)(((uint32_t)((int32_t)(int32_t)(edi)) >> (((((1) & 31u)) - 1) & 31u)) & 1);
+    edi = (uint32_t)(((int32_t)(int32_t)(edi)) >> ((1) & 31u));
+    _fa = (uint32_t)(edi) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* sar result */
+    ecx = edi;
+    g_ebp = ebp; /* frame stays current across calls */
+    g_seh_ebp = ebp;
+    PUSH32(esp, 0x00153AA1u); RECOMP_ABI_CALL(0x0014C640u, sub_0014C640); /* call 0x0014C640 */
+
+loc_00153AA1: ;
+    fp_top() = RECOMP_FP_PC(MEMF(0x1C4578) / fp_top()); /* fdivr dword ptr [0x1c4578] */
+    ecx = edi;
+    MEMF(0x264E80) = (float)fp_top(); fp_pop(); /* fstp */
+    fp_push(MEMF(esi + 0x54)); /* fld float */
+    fp_top() = -fp_top(); /* fchs */
+    MEMF(0x264E84) = (float)fp_top(); fp_pop(); /* fstp */
+    g_ebp = ebp; /* frame stays current across calls */
+    g_seh_ebp = ebp;
+    PUSH32(esp, 0x00153ABFu); RECOMP_ABI_CALL(0x0014C640u, sub_0014C640); /* call 0x0014C640 */
+
+loc_00153ABF: ;
+    fp_top() = RECOMP_FP_PC(MEMF(0x1C4578) / fp_top()); /* fdivr dword ptr [0x1c4578] */
+    ecx = MEM32(0x264EDC);
+    if (((1) & 31u)) _cf = (int)(((uint32_t)(ecx) >> (((((1) & 31u)) - 1) & 31u)) & 1u);
+    ecx = (uint32_t)(ecx) >> ((1) & 31u);
+    _fa = (uint32_t)(ecx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* shift result */
+    MEM32(esp + 8) = ecx;
+    MEMF(0x264E88) = (float)fp_top(); fp_pop(); /* fstp */
+    fp_push((double)SMEM32(esp + 8)); /* fild */
+    eax = MEM32(esi + 0x54);
+    MEM32(0x264E8C) = eax;
+    edx = MEM32(esi + 0x50);
+    PUSH32(esp, edx);
+    fp_top() = RECOMP_FP_PC(fp_top() * MEMF(esi + 0x60)); /* fmul dword ptr [esi + 0x60] */
+    MEMF(esp + 0xC) = (float)fp_top(); fp_pop(); /* fstp */
+    eax = MEM32(esp + 0xC);
+    PUSH32(esp, eax);
+    g_ebp = ebp; /* frame stays current across calls */
+    g_seh_ebp = ebp;
+    PUSH32(esp, 0x00153AF8u); RECOMP_ABI_CALL(0x0014C7D0u, sub_0014C7D0); /* call 0x0014C7D0 */
+
+loc_00153AF8: ;
+    edi = eax;
+    _fb = (uint32_t)(8) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
+    _cf = (int)((((uint64_t)(esp) + (uint64_t)(8)) >> 32) & 1);
+    esp = esp + 8;
+    _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
+    ecx = edi;
+    g_ebp = ebp; /* frame stays current across calls */
+    g_seh_ebp = ebp;
+    PUSH32(esp, 0x00153B04u); RECOMP_ABI_CALL(0x0014C640u, sub_0014C640); /* call 0x0014C640 */
+
+loc_00153B04: ;
+    fp_top() = RECOMP_FP_PC(MEMF(0x1C4578) / fp_top()); /* fdivr dword ptr [0x1c4578] */
+    ecx = MEM32(0x264ED8);
+    if (((1) & 31u)) _cf = (int)(((uint32_t)(ecx) >> (((((1) & 31u)) - 1) & 31u)) & 1u);
+    ecx = (uint32_t)(ecx) >> ((1) & 31u);
+    _fa = (uint32_t)(ecx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* shift result */
+    MEMF(0x264E78) = (float)fp_top(); fp_pop(); /* fstp */
+    fp_push(MEMF(esp + 8)); /* fld float */
+    fp_top() = RECOMP_FP_PC(fp_top() * MEMF(esi + 0x54)); /* fmul dword ptr [esi + 0x54] */
+    MEM32(esp + 8) = ecx;
+    ecx = edi;
+    fp_top() = RECOMP_FP_PC(fp_top() / (double)SMEM32(esp + 8)); /* fidiv dword ptr [esp + 8] */
+    MEMF(0x264E7C) = (float)fp_top(); fp_pop(); /* fstp */
+    g_ebp = ebp; /* frame stays current across calls */
+    g_seh_ebp = ebp;
+    PUSH32(esp, 0x00153B34u); RECOMP_ABI_CALL(0x0014C640u, sub_0014C640); /* call 0x0014C640 */
+    _cf = g_eflags & 1u; /* callee carry */
+
+loc_00153B34: ;
+    fp_top() = RECOMP_FP_PC(MEMF(0x1C4578) / fp_top()); /* fdivr dword ptr [0x1c4578] */
+    POP32(esp, edi);
+    MEMF(0x264E90) = (float)fp_top(); fp_pop(); /* fstp */
+    fp_push(MEMF(0x264E7C)); /* fld float */
+    fp_top() = -fp_top(); /* fchs */
+    MEMF(0x264E94) = (float)fp_top(); fp_pop(); /* fstp */
+    jsrf_hor_plus_planes();   /* added: Hor+ widescreen */
+    edx = MEM32(esi + 0x64);
+    eax = MEM32(esi + 0x40);
+    MEM32(0x22E6AC) = eax;
+    ecx = MEM32(esi + 0x44);
+    MEM32(0x264E98) = edx;
+    MEM32(0x22E6B0) = ecx;
+    POP32(esp, esi);
+    POP32(esp, ecx);
+    g_ebp = ebp; g_seh_ebp = ebp; esp += 4; return; /* ret */
+
+    #undef fp_push
+    #undef fp_pop
+    #undef fp_top
+    #undef fp_st
+    #undef fp_st1
+}
+
