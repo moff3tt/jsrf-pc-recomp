@@ -1,0 +1,43 @@
+{
+  "description": "Boot, load the chapter 2 save (99th Street), skate into the exit talk, open and close the map",
+  "save": "user_ch2",
+  "timeout": 420,
+  "after_end": 2,
+  "fps_min": 50,
+  "waits": {
+    "disclaimer": {
+      "threshold": 0.03,
+      "timeout": 90
+    },
+    "load_menu": {
+      "threshold": 0.04,
+      "timeout": 90
+    },
+    "char_select": {
+      "threshold": 0.1,
+      "timeout": 90
+    },
+    "spawn": {
+      "threshold": 0.1,
+      "timeout": 120
+    }
+  },
+  "marks": {
+    "skate_fwd": {
+      "threshold": 0.006,
+      "tile": 0.039
+    },
+    "after_talk": {
+      "threshold": 0.009,
+      "tile": 0.1
+    },
+    "map": {
+      "threshold": 0.008,
+      "tile": 0.092
+    },
+    "back": {
+      "threshold": 0.01,
+      "tile": 0.122
+    }
+  }
+}
