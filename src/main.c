@@ -415,12 +415,106 @@ static const char k_jsrf_ini[] =
 "hor_plus = on\n"
 "\n"
 "[input]\n"
-"; A controller is recommended. Keyboard as a controller: on or off\n"
-"keyboard = off\n"
+"; Keyboard (and mouse buttons) as a controller, alongside a pad: on or off\n"
+"keyboard = on\n"
+"; Key layout: keyboard_mouse (WASD, Space jump, Shift boost, E trick,\n"
+"; Q turn, C shuffle, left mouse spray, right mouse lock-on, Left Alt walk);\n"
+"; keyboard (no mouse: WASD, arrows look, Space/K/J/I = A/B/X/Y, Q/E\n"
+"; triggers); or classic (the toolkit's Z/X/C/V map).\n"
+"layout = keyboard_mouse\n"
+"\n"
+"[controls]\n"
+"; Change single keys of the layout above. Each line is a controller button\n"
+"; and the keys for it, up to four, comma separated: a = space, mouse1\n"
+"; Key names: a-z, 0-9, f1-f12, space, enter, escape, tab, backspace,\n"
+"; shift/lshift/rshift, ctrl/lctrl/rctrl, alt/lalt/ralt, up/down/left/right,\n"
+"; numpad0-numpad9, mouse1 (left) mouse2 (right) mouse3 (middle) mouse4\n"
+"; mouse5, and punctuation by name (comma, period, slash, semicolon, ...).\n"
+"; none unbinds. A key used here is taken off the button the layout gave it.\n"
+"; In JSRF: a jump, b boost dash, x trick, y turn around, left_thumb shuffle,\n"
+"; right_trigger spray/talk, left_trigger lock-on, start map/save,\n"
+"; right_stick_* first-person look. walk holds the stick at walk_scale.\n"
+"a =\n"
+"b =\n"
+"x =\n"
+"y =\n"
+"black =\n"
+"white =\n"
+"left_trigger =\n"
+"right_trigger =\n"
+"start =\n"
+"back =\n"
+"left_thumb =\n"
+"right_thumb =\n"
+"dpad_up =\n"
+"dpad_down =\n"
+"dpad_left =\n"
+"dpad_right =\n"
+"left_stick_up =\n"
+"left_stick_down =\n"
+"left_stick_left =\n"
+"left_stick_right =\n"
+"right_stick_up =\n"
+"right_stick_down =\n"
+"right_stick_left =\n"
+"right_stick_right =\n"
+"walk =\n"
+"; Stick throw while walk is held, 0.1-1\n"
+"walk_scale =\n"
+"; round: a diagonal is no faster than straight; full: square diagonals\n"
+"diagonal =\n"
 "\n"
 "; Any runtime switch by its own name, for testing:\n"
 "; [env]\n"
 "; RECOMP_GPU_SPRITE_CLAMP = 0\n";
+
+/* Keyboard layouts ([input] layout). Names are input_map.h's controls; the
+ * [controls] keys (RECOMP_KEY_*) apply over the chosen one. JSRF's controls:
+ * A jump, B boost dash, X trick, Y turn around, L3 shuffle, RT spray/talk,
+ * LT lock-on, right stick first-person look. */
+static const char *const k_layout_keyboard_mouse[] = {
+    "left_stick_up=W", "left_stick_down=S", "left_stick_left=A", "left_stick_right=D",
+    "walk=lalt", "diagonal=round",
+    "a=space", "b=shift", "x=E", "y=Q", "left_thumb=C", "right_thumb=V",
+    "right_trigger=mouse1", "left_trigger=mouse2",
+    "black=1", "white=2",
+    "start=enter, escape", "back=tab",
+    "dpad_up=up", "dpad_down=down", "dpad_left=left", "dpad_right=right",
+    "right_stick_up=I", "right_stick_down=K", "right_stick_left=J", "right_stick_right=L",
+    NULL
+};
+static const char *const k_layout_keyboard[] = {   /* as Jet2PC's */
+    "left_stick_up=W", "left_stick_down=S", "left_stick_left=A", "left_stick_right=D",
+    "walk=lalt", "diagonal=round",
+    "a=space", "b=K", "x=J", "y=I", "left_thumb=C", "right_thumb=V",
+    "left_trigger=Q", "right_trigger=E",
+    "black=1", "white=2",
+    "start=enter, escape", "back=backspace",
+    "dpad_up=T", "dpad_down=G", "dpad_left=F", "dpad_right=H",
+    "right_stick_up=up", "right_stick_down=down", "right_stick_left=left",
+    "right_stick_right=right",
+    NULL
+};
+
+static const char *const k_layouts[] = {
+    "keyboard_mouse=keyboard_mouse", "mouse=keyboard_mouse",
+    "keyboard=keyboard", "classic=classic", NULL
+};
+static const RecompConfigKey k_jsrf_keys[] = {
+    { "input", "layout", "JSRF_KEY_LAYOUT", RECOMP_CFG_ENUM, 0, 0, k_layouts },
+};
+
+static void apply_key_layout(void)
+{
+    extern void xbox_InputKeyboardSetLayout(const char *const *pairs);
+    const char *v = getenv("JSRF_KEY_LAYOUT");
+    if (!v || !*v || !strcmp(v, "keyboard_mouse"))
+        xbox_InputKeyboardSetLayout(k_layout_keyboard_mouse);
+    else if (!strcmp(v, "keyboard"))
+        xbox_InputKeyboardSetLayout(k_layout_keyboard);
+    else
+        xbox_InputKeyboardSetLayout(NULL);   /* classic: the toolkit's map */
+}
 
 /* Environment (strongest), then jsrf.ini, then k_jsrf_defaults. Before
  * anything reads a switch. */
@@ -429,9 +523,10 @@ static void load_settings(void)
     const char *path = recomp_config_path("jsrf.ini");
     recomp_config_write_default(path, k_jsrf_ini);
     if (!recomp_config_load(path, recomp_config_std_keys, recomp_config_std_key_count,
-                            NULL, 0))
+                            k_jsrf_keys, sizeof k_jsrf_keys / sizeof k_jsrf_keys[0]))
         fprintf(stderr, "[CONFIG] no %s; using the defaults\n", path);
     recomp_config_defaults(k_jsrf_defaults);
+    apply_key_layout();
 }
 
 /* ── WinMain ───────────────────────────────────────────────── */
