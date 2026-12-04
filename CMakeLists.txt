@@ -3,11 +3,8 @@ cmake_minimum_required(VERSION 3.20)
 # ============================================================================
 # Jet Set Radio Future - Static Recompilation
 #
-# Copy this template to your game project root and customize:
-#   1. Change the project name below
-#   2. Set XBOXRECOMP_DIR to where you cloned xboxrecomp
-#   3. Adjust source file lists as you add game-specific code
-#   4. Add any game-specific compile definitions or link libraries
+# Built by regen.sh (setup.sh the first time). Expects the xboxrecomp toolkit
+# next to this folder, or XBOXRECOMP_DIR pointing at it.
 # ============================================================================
 
 project(jsrf_recomp C)
@@ -30,13 +27,6 @@ endif()
 
 # ── xboxrecomp toolkit ──────────────────────────────────────────
 #
-# Option A: xboxrecomp as a subdirectory (simplest)
-#   Place xboxrecomp/ next to your game project and use a relative path.
-#
-# Option B: find_package (if you install xboxrecomp system-wide)
-#   find_package(xboxrecomp REQUIRED)
-#
-# Adjust this path to point to your xboxrecomp clone:
 set(XBOXRECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../xboxrecomp" CACHE PATH
     "Path to the xboxrecomp toolkit root directory")
 
@@ -107,20 +97,3 @@ if(MSVC)
     # The generated code files can be very large. Increase object file section limit.
     target_compile_options(${PROJECT_NAME} PRIVATE /bigobj)
 endif()
-
-# ── Game-specific additions ─────────────────────────────────────
-#
-# Add any game-specific libraries, loaders, or custom renderers below.
-# Examples:
-#
-# # Custom texture loader for your game's format
-# target_sources(${PROJECT_NAME} PRIVATE src/texture_loader.c)
-#
-# # If your game uses RenderWare, you may need a RW bridge layer
-# target_sources(${PROJECT_NAME} PRIVATE src/rw_bridge.c)
-#
-# # Additional compile definitions for debugging
-# target_compile_definitions(${PROJECT_NAME} PRIVATE
-#     ENABLE_ICALL_TRACE=1
-#     VERBOSE_KERNEL_LOG=1
-# )

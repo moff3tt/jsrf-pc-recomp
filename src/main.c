@@ -13,12 +13,8 @@
  * 7. Install VEH crash handler for diagnostics
  * 8. Call the game's original entry point (recompiled)
  *
- * Customize this file for your game:
- *   - Set YOUR_GAME_ENTRY_POINT to the XBE entry point address
- *   - Set YOUR_GAME_XBE_PATH to where the XBE file lives
- *   - Set YOUR_GAME_DIR to the game data directory
- *   - Add any CRT global pre-initialization your game needs
- *   - Customize the VEH handler for game-specific crash diagnosis
+ * The game's files are read from game/ under the working directory (setup.sh
+ * unpacks your disc image there); nothing from the disc is in this repo.
  *
  * XBE Details (from xbe_parser output):
  *   Title:       Jet Set Radio Future (USA), XDK 4134, built 2002-01-28
@@ -43,17 +39,6 @@
 #include <xbox/xboxrecomp.h>
 #include "video/nv2a_d3d11.h"   /* RECOMP_GPU=d3d11: GPU render back end */
 #include "platform/recomp_config.h"   /* jsrf.ini */
-
-/*
- * If xboxrecomp.h is not an umbrella header in your setup, include
- * the individual headers directly:
- *
- * #include "kernel.h"
- * #include "xbox_memory_layout.h"
- * #include "d3d8_xbox.h"
- * #include "dsound_xbox.h"
- * #include "xinput_xbox.h"
- */
 
 /* ── Global register state (defined in xbox_memory_layout.c) ── */
 
@@ -132,13 +117,10 @@ static void jsrf_hang_buffer(const CONTEXT *c)
 
 /* ── XBE Constants─────────────────────────────────────────── */
 
-/*
- * TODO: Set these from your xbe_parser output.
- * Run: py -3 -m tools.xbe_parser game/default.xbe
- */
-#define YOUR_GAME_ENTRY_POINT   0x00148023  /* XBE entry point VA */
-#define YOUR_GAME_XBE_PATH      "game\\default.xbe"
-#define YOUR_GAME_DIR            "game"
+/* From xbe_parser (py -3 -m tools.xbe_parser game/default.xbe). */
+#define JSRF_ENTRY_POINT   0x00148023  /* XBE entry point VA */
+#define JSRF_XBE_PATH      "game\\default.xbe"
+#define JSRF_GAME_DIR            "game"
 
 /* ── Forward declarations ──────────────────────────────────── */
 
@@ -154,12 +136,6 @@ extern void xbe_entry_point(void);
  *
  * When the recompiled game hits an access violation, this handler prints
  * the faulting address, all Xbox register values, and a native stack trace.
- * This is your primary debugging tool during bring-up.
- *
- * Customize this for your game:
- *   - Add game-specific address checks (GPU register probes, etc.)
- *   - Add dumps of game-specific globals (heap handles, state flags)
- *   - Add SEH simulation if your game uses __try/__except
  */
 /* Name the guest function a fault happened in, and recover the call chain.
  *
@@ -280,11 +256,8 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
         uintptr_t fault_addr = ep->ExceptionRecord->ExceptionInformation[1];
 
         /*
-         * GPU register probe at 0xFD000000 range.
-         * Some games probe NV2A registers directly. On real hardware this
-         * returns GPU state; here we just skip the instruction.
-         * TODO: Implement mini x86-64 decoder for instruction skipping,
-         * or connect to the xbox_nv2a library for proper handling.
+         * A fault in the NV2A register range (0xFD000000) is left to the
+         * next handler.
          */
         if (fault_addr >= 0xFD000000 && fault_addr < 0xFE000000) {
             return EXCEPTION_CONTINUE_SEARCH;
@@ -311,18 +284,6 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
         fprintf(stderr, "  Xbox VA of fault: 0x%08X\n",
             (uint32_t)(fault_addr - (uintptr_t)g_xbox_mem_offset));
         print_guest_context((void *)ep->ContextRecord->Rip);
-
-        /*
-         * TODO: Add game-specific diagnostics here. Examples:
-         *
-         * Dump CRT heap handle:
-         *   uint32_t heap = *(uint32_t *)((uint8_t *)g_xbox_mem_offset + HEAP_HANDLE_VA);
-         *   fprintf(stderr, "  CRT heap handle: 0x%08X\n", heap);
-         *
-         * Dump game state:
-         *   uint32_t state = *(uint32_t *)((uint8_t *)g_xbox_mem_offset + GAME_STATE_VA);
-         *   fprintf(stderr, "  Game state: %u\n", state);
-         */
 
         /* Print native stack return addresses for debugging */
         {
@@ -504,7 +465,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     AddVectoredExceptionHandler(1, veh_handler);
 
     /* Step 1: Load XBE */
-    if (!load_xbe(YOUR_GAME_XBE_PATH, &xbe_data, &xbe_size)) {
+    if (!load_xbe(JSRF_XBE_PATH, &xbe_data, &xbe_size)) {
         MessageBoxA(NULL, "Failed to load default.xbe.\n"
                     "Place the game files in the 'game' subdirectory.",
                     "Recomp", MB_ICONERROR);
@@ -597,7 +558,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Step 4: Set game directory for file I/O path translation */
     {
         extern void xbox_path_init(const char *game_dir, const char *save_dir);
-        xbox_path_init(YOUR_GAME_DIR, NULL);
+        xbox_path_init(JSRF_GAME_DIR, NULL);
     }
 
     /* Step 5: Initialize kernel bridge (thunk table in Xbox memory) */
@@ -607,22 +568,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Step 6: Initialize stack */
     g_esp = XBOX_STACK_TOP;
 
-    /*
-     * TODO: Pre-initialize CRT globals if needed.
-     *
-     * Many Xbox games use the MSVC CRT. The CRT's __heap_init sets up a
-     * heap descriptor at a game-specific address. You may need to
-     * pre-initialize __active_heap to avoid small-block heap issues:
-     *
-     *   uint32_t *active_heap = (uint32_t *)((uint8_t *)g_xbox_mem_offset + ACTIVE_HEAP_VA);
-     *   *active_heap = 1;  // 1 = system heap (HeapAlloc), avoids SBH init
-     *
-     * Find ACTIVE_HEAP_VA by searching the disassembly for __heap_init
-     * or by looking for the CRT's __active_heap global in the data section.
-     */
-
     printf("\n=== Initialization complete ===\n");
-    printf("Entry point: 0x%08X\n", YOUR_GAME_ENTRY_POINT);
+    printf("Entry point: 0x%08X\n", JSRF_ENTRY_POINT);
     printf("ESP: 0x%08X\n", g_esp);
 
     /* Build the flat dispatch table before the guest runs.

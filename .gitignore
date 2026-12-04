@@ -71,3 +71,11 @@ tools/.venv/
 tools/models/
 texture_overrides/*
 !texture_overrides/README.txt
+
+# Local debugging output (captures can hold game data: never commit)
+ab_*/
+replay*/
+ws_*/
+*.err
+*.out
+/game
