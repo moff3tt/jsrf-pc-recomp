@@ -323,6 +323,11 @@ static const char *const k_jsrf_defaults[] = {
      * server threads spin and ADX's stall watchdog fires. */
     "RECOMP_TITLE_KEVENTS=1",
     "RECOMP_GPU=d3d11",            /* jsrf.ini [graphics] renderer */
+    /* The grime over Benten-cho's walls lies ~6 depth units in front of
+     * them, inside the noise of the vertex math's float z there; without
+     * a nudge it lost to the wall every so often and pale patches of bare
+     * wall flashed through as the camera swayed. */
+    "RECOMP_GPU_BLEND_ZBIAS=8",
     /* Keep the back end's compiled shaders between runs. */
     "RECOMP_GPU_SHADER_CACHE=shader_cache",
     /* Controllers. JSRF links XAPI's own USB input stack, which drives the
