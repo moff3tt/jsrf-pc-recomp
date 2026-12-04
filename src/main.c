@@ -340,6 +340,10 @@ static const char *const k_jsrf_defaults[] = {
      * a nudge it lost to the wall every so often and pale patches of bare
      * wall flashed through as the camera swayed. */
     "RECOMP_GPU_BLEND_ZBIAS=8",
+    /* Stencil shadow volumes (the stairs in the title flythrough) tie
+     * with the surfaces they start on; nudged toward passing their GEQUAL
+     * test, the tie stops flipping from frame to frame. */
+    "RECOMP_GPU_VOLUME_ZBIAS=4",
     /* JSRF draws only 4:3. In 16:9 its camera culling is widened
      * (jsrf_overrides.c jsrf_hor_plus_planes) and the back end presses each
      * 4:3 draw to fit, a wider view instead of a stretched one. */
