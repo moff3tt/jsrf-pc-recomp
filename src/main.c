@@ -91,27 +91,66 @@ static void jsrf_hang_hook(const char *top, const void *context)
     }
 }
 
+/* Guest RAM the dump may read: the 64 MB of RAM, at its low addresses or
+ * through the contiguous window at 0x80000000 (DirectSound allocates its
+ * buffers there). */
+static int jsrf_guest_ok(uint32_t va)
+{
+    return (va >= 0x10000 && va < 0x04000000) || (va >= 0x80000000u && va < 0x84000000u);
+}
+
+static const uint32_t *jsrf_guest(uint32_t va)
+{
+    return (const uint32_t *)((uintptr_t)va + g_xbox_mem_offset);
+}
+
+/* The hardware voices a DirectSound voice object owns, as sub_001A2E2E reads
+ * them: the count in the byte at +0x64, the list in the byte at +0x65, the
+ * handles as 16-bit words from +0xC. Each voice's entry in voice memory
+ * ([0x1BA7C8] + v * 0x80; +0x7C holds the next-voice link) follows. */
+static void jsrf_hang_voices(const char *tag, uint32_t obj)
+{
+    const uint8_t *b = (const uint8_t *)jsrf_guest(obj);
+    uint32_t vm = *jsrf_guest(0x1BA7C8), n = b[0x64], i, k;
+
+    fprintf(stderr, "[HANG]   %s: %u voice(s), list %u\n", tag, n, b[0x65]);
+    if (n > 8 || !jsrf_guest_ok(vm))
+        return;
+    for (i = 0; i < n; i++) {
+        uint16_t v = *(const uint16_t *)(b + 0xC + i * 2);
+        const uint32_t *e = jsrf_guest(vm + (uint32_t)v * 0x80);
+        if (v >= 256)
+            continue;
+        fprintf(stderr, "[HANG]     voice %04X (link %04X):\n", v, e[0x7C / 4] & 0xFFFF);
+        for (k = 0; k < 0x80 / 4; k += 8)
+            fprintf(stderr, "[HANG]       +%02X: %08X %08X %08X %08X %08X %08X %08X %08X\n",
+                    k * 4, e[k], e[k + 1], e[k + 2], e[k + 3], e[k + 4], e[k + 5], e[k + 6],
+                    e[k + 7]);
+    }
+}
+
 static void jsrf_hang_buffer(const CONTEXT *c)
 {
-    uint32_t obj, i;
+    uint32_t obj, i, p;
 
     obj = *(const uint32_t *)(uintptr_t)(c->Rsi + c->Rdx);
     fprintf(stderr, "[HANG] DirectSound buffer 0x%08X (rdx=%llX):\n", obj,
             (unsigned long long)c->Rdx);
-    if (obj < 0x10000 || obj >= 0x04000000)
+    if (!jsrf_guest_ok(obj))
         return;
     for (i = 0; i < 0x90; i += 16) {
-        const uint32_t *w = (const uint32_t *)((uintptr_t)obj + i + g_xbox_mem_offset);
+        const uint32_t *w = jsrf_guest(obj + i);
         fprintf(stderr, "[HANG]   +%02X: %08X %08X %08X %08X\n", i, w[0], w[1], w[2], w[3]);
     }
-    {
-        uint32_t p = *(const uint32_t *)((uintptr_t)obj + 0x68 + g_xbox_mem_offset);
-        if (p >= 0x10000 && p < 0x04000000)
-            for (i = 0; i < 0x40; i += 16) {
-                const uint32_t *w = (const uint32_t *)((uintptr_t)p + i + g_xbox_mem_offset);
-                fprintf(stderr, "[HANG]   [+68]+%02X: %08X %08X %08X %08X\n", i,
-                        w[0], w[1], w[2], w[3]);
-            }
+    jsrf_hang_voices("as a voice object", obj);
+    p = *jsrf_guest(obj + 0x68);
+    if (jsrf_guest_ok(p)) {
+        for (i = 0; i < 0x70; i += 16) {
+            const uint32_t *w = jsrf_guest(p + i);
+            fprintf(stderr, "[HANG]   [+68]+%02X: %08X %08X %08X %08X\n", i,
+                    w[0], w[1], w[2], w[3]);
+        }
+        jsrf_hang_voices("[+68] as a voice object", p);
     }
 }
 
