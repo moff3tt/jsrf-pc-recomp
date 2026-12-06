@@ -51,6 +51,21 @@ $lime   = [Drawing.Color]::FromArgb(166, 226, 46)
 $pink   = [Drawing.Color]::FromArgb(255, 64, 160)
 $font   = New-Object Drawing.Font('Segoe UI', 9.5)
 
+# Optional art and fonts the player supplies (not shipped): launcher_assets# *.ttf/*.otf for the title, *.jpg/*.png for the header (one at random).
+$assets = Join-Path $root 'launcher_assets'
+$fonts = New-Object Drawing.Text.PrivateFontCollection
+$art = $null
+if (Test-Path $assets) {
+    Get-ChildItem $assets -Include *.ttf, *.otf -Recurse | Sort-Object Name -Descending | ForEach-Object { $fonts.AddFontFile($_.FullName) }
+    $pics = @(Get-ChildItem $assets -Include *.jpg, *.jpeg, *.png -Recurse)
+    if ($pics.Count) { $art = [Drawing.Image]::FromFile(($pics | Get-Random).FullName) }
+}
+function Title-Font($size, $style) {
+    if ($fonts.Families.Count) { return New-Object Drawing.Font($fonts.Families[0], $size, $style) }
+    return New-Object Drawing.Font('Segoe UI Black', $size, $style)
+}
+$HY = $(if ($art) { 200 } else { 110 })   # header height
+
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Jet Set Radio Future - Launcher'
 $form.ClientSize = New-Object Drawing.Size(620, 640)
@@ -61,24 +76,33 @@ $form.BackColor = $bg; $form.ForeColor = $fg; $form.Font = $font
 
 # Splash header: drawn, no game art.
 $head = New-Object Windows.Forms.Panel
-$head.Dock = 'Top'; $head.Height = 110; $head.BackColor = $bg
+$head.Dock = 'Top'; $head.Height = $HY; $head.BackColor = $bg
 $head.Add_Paint({
     param($s, $e)
     $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'AntiAlias'
-    $w = $s.Width
+    $w = $s.Width; $hh = $s.Height
+    if ($art) {
+        # Cover-crop the picture into the header, then darken the left for the title.
+        $k = [Math]::Max($w / $art.Width, $hh / $art.Height)
+        $dw = $art.Width * $k; $dh = $art.Height * $k
+        $g.DrawImage($art, [single](($w - $dw) / 2), [single](($hh - $dh) / 3), [single]$dw, [single]$dh)
+        $gr = New-Object Drawing.Drawing2D.LinearGradientBrush((New-Object Drawing.Point(0, 0)), (New-Object Drawing.Point($w, 0)), [Drawing.Color]::FromArgb(220, 18, 18, 24), [Drawing.Color]::FromArgb(0, 18, 18, 24))
+        $g.FillRectangle($gr, 0, 0, $w, $hh)
+    }
+    $o = $hh - 110
     $b1 = New-Object Drawing.SolidBrush($pink)
     $b2 = New-Object Drawing.SolidBrush($lime)
-    $g.FillPolygon($b1, [Drawing.Point[]]@((New-Object Drawing.Point(0, 84)), (New-Object Drawing.Point($w, 64)), (New-Object Drawing.Point($w, 74)), (New-Object Drawing.Point(0, 94))))
-    $g.FillPolygon($b2, [Drawing.Point[]]@((New-Object Drawing.Point(0, 96)), (New-Object Drawing.Point($w, 76)), (New-Object Drawing.Point($w, 80)), (New-Object Drawing.Point(0, 100))))
-    $f1 = New-Object Drawing.Font('Segoe UI Black', 26, [Drawing.FontStyle]::Italic)
-    $f2 = New-Object Drawing.Font('Segoe UI', 10, [Drawing.FontStyle]::Bold)
+    $g.FillPolygon($b1, [Drawing.Point[]]@((New-Object Drawing.Point(0, (84 + $o))), (New-Object Drawing.Point($w, (64 + $o))), (New-Object Drawing.Point($w, (74 + $o))), (New-Object Drawing.Point(0, (94 + $o)))))
+    $g.FillPolygon($b2, [Drawing.Point[]]@((New-Object Drawing.Point(0, (96 + $o))), (New-Object Drawing.Point($w, (76 + $o))), (New-Object Drawing.Point($w, (80 + $o))), (New-Object Drawing.Point(0, (100 + $o)))))
+    $f1 = Title-Font 26 ([Drawing.FontStyle]::Italic)
+    $f2 = Title-Font 11 ([Drawing.FontStyle]::Regular)
     $g.DrawString('JET SET RADIO FUTURE', $f1, (New-Object Drawing.SolidBrush($fg)), 14, 6)
     $g.DrawString('PC RECOMPILATION', $f2, $b2, 20, 52)
 })
 $form.Controls.Add($head)
 
 $tabs = New-Object Windows.Forms.TabControl
-$tabs.Location = New-Object Drawing.Point(10, 118); $tabs.Size = New-Object Drawing.Size(600, 452)
+$tabs.Location = New-Object Drawing.Point(10, ($HY + 8)); $tabs.Size = New-Object Drawing.Size(600, 452)
 $form.Controls.Add($tabs)
 
 $tip = New-Object Windows.Forms.ToolTip
@@ -254,9 +278,9 @@ function Find-Exe {
 }
 function New-Btn($text, $x, $w, $color) {
     $b = New-Object Windows.Forms.Button
-    $b.Text = $text; $b.Location = New-Object Drawing.Point($x, 580); $b.Size = New-Object Drawing.Size($w, 44)
+    $b.Text = $text; $b.Location = New-Object Drawing.Point($x, ($HY + 470)); $b.Size = New-Object Drawing.Size($w, 44)
     $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $color; $b.ForeColor = $color
-    $b.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
+    $b.Font = Title-Font 12 ([Drawing.FontStyle]::Regular)
     $form.Controls.Add($b); return $b
 }
 $play = New-Btn 'PLAY' 400 210 $lime
@@ -265,9 +289,9 @@ $save = New-Btn 'Save' 260 130 $fg
 $quit = New-Btn 'Quit' 10 110 $fg
 $hint = New-Object Windows.Forms.Label
 $hint.Text = "In game: F11 window/fullscreen  |  hold Esc to quit  |  F12 screenshot"
-$hint.Location = New-Object Drawing.Point(10, 626); $hint.AutoSize = $true; $hint.ForeColor = [Drawing.Color]::Gray
+$hint.Location = New-Object Drawing.Point(10, ($HY + 516)); $hint.AutoSize = $true; $hint.ForeColor = [Drawing.Color]::Gray
 $hint.Font = New-Object Drawing.Font('Segoe UI', 8)
-$form.ClientSize = New-Object Drawing.Size(620, 646)
+$form.ClientSize = New-Object Drawing.Size(620, ($HY + 536))
 $form.Controls.Add($hint)
 
 $save.Add_Click({ Save-Settings; $save.Text = 'Saved' })

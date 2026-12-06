@@ -1,0 +1,5 @@
+Jet Set.ttf, Jet Set Italic.ttf: "Jet Set" font by Captain Falcon,
+https://www.dafont.com/jet-set.font (listed there as 100% Free).
+
+Put your own artwork here (*.jpg, *.png): the launcher shows one at random
+in its header. Artwork is not committed.

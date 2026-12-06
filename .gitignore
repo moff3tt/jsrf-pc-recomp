@@ -87,3 +87,6 @@ tests/scenarios/*/ref/
 
 # F12 screenshots
 screenshots/
+launcher_assets/*
+!launcher_assets/*.ttf
+!launcher_assets/CREDITS.txt
