@@ -91,3 +91,4 @@ launcher_assets/*
 !launcher_assets/*.ttf
 !launcher_assets/CREDITS.txt
 dist/
+/JSRF Launcher.exe
