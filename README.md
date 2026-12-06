@@ -1,4 +1,4 @@
-# Jet Set Radio Future — static recompilation for Windows
+# Jet Set Radio Future — PC port (static recompilation)
 
 A native Windows build of *Jet Set Radio Future* (Xbox, 2002), made by
 statically recompiling the game's original code into C with the
@@ -49,8 +49,8 @@ report them in Issues, with your `run.err` log attached.
 # The toolkit and this project side by side. Until the JSRF changes are
 # merged upstream, use the branch that carries them:
 git clone -b jsrf-bringup https://github.com/moff3tt/xboxrecomp.git
-git clone https://github.com/moff3tt/jsrf.git
-cd jsrf
+git clone https://github.com/moff3tt/jsrf-pc-recomp.git
+cd jsrf-pc-recomp
 
 # Unpack your disc image into game/, check it, recompile and build.
 # The first run takes several minutes.
