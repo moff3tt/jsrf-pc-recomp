@@ -374,6 +374,8 @@ static const char *const k_jsrf_defaults[] = {
      * server threads spin and ADX's stall watchdog fires. */
     "RECOMP_TITLE_KEVENTS=1",
     "RECOMP_GPU=d3d11",            /* jsrf.ini [graphics] renderer */
+    /* JSRF has no quit: ask before closing, and hold Esc to quit. */
+    "RECOMP_CLOSE_CONFIRM=1",
     /* The grime over Benten-cho's walls lies ~6 depth units in front of
      * them, inside the noise of the vertex math's float z there; without
      * a nudge it lost to the wall every so often and pale patches of bare
