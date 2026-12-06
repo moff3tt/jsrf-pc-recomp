@@ -101,6 +101,8 @@ audio (MCPX APU) and USB. This project contains only what is specific to JSRF:
 - [xemu](https://github.com/xemu-project/xemu): used as a reference for how
   the hardware behaves. No xemu code is in this repository.
 - [SMAA](https://github.com/iryoku/smaa) (MIT), vendored in the toolkit
+- [Jet Set font](https://www.dafont.com/jet-set.font) by Captain Falcon
+  (listed as 100% Free), used by the launcher: `launcher_assets/`
 - Developed with AI assistance ([Claude Code](https://claude.com/claude-code)).
   The commits that used it are marked with a `Co-Authored-By` line.
 
@@ -109,6 +111,7 @@ audio (MCPX APU) and USB. This project contains only what is specific to JSRF:
 This is an unofficial fan project. It is not affiliated with, endorsed by or
 connected to SEGA or Smilebit. *Jet Set Radio Future* and its characters, art,
 music and code belong to their respective owners. This repository holds only
-original code under the [MIT licence](LICENSE). It cannot run without a copy of
+original code under the [MIT licence](LICENSE), plus the launcher's Jet Set
+font files, which are Captain Falcon's (see Credits). It cannot run without a copy of
 the game that you supply yourself. Please buy the game; don't ask for or share
 disc images.
