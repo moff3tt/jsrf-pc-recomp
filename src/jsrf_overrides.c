@@ -37,8 +37,173 @@ static void jsrf_register_gpu_semaphore(void)
     }
 }
 
-/* D3D_BlockOnTime (fence wait). Copied verbatim from the generated body;
- * the only addition is the semaphore registration on entry. */
+/* ── GPU waits: sleep instead of spinning a host core ──────────────────
+ *
+ * D3D's KickOff (sub_001912A0) sets PFB_FLUSH bit 16 and spins until the GPU
+ * clears it; D3D_BlockOnTime (sub_00191440) spins on the GPU's progress
+ * semaphore. The executor answers both from its own thread, and while it holds
+ * a flip for its vblank (FLIP_STALL) the answer takes up to a frame: the
+ * attract demo kept the main thread at 100% of a host core, ~70% of it in
+ * these two loops. Each loop now reads the executor's progress count before
+ * its test and, once a short spin has not seen the answer, sleeps until the
+ * count moves (nv2a_gpu_progress_wait; 1 ms cap in case a clear comes from
+ * somewhere that does not bump it). RECOMP_GPU_WAIT=spin restores the spin.
+ */
+#include <immintrin.h>
+uint32_t nv2a_gpu_progress(void);
+void     nv2a_gpu_progress_wait(uint32_t seen, uint32_t timeout_ms);
+
+#define JSRF_GPU_SPINS  256u   /* pause-spins before sleeping */
+
+static void jsrf_gpu_backoff(unsigned *spins, uint32_t seen)
+{
+    if (*spins < JSRF_GPU_SPINS) {
+        ++*spins;
+        _mm_pause();
+        return;
+    }
+    nv2a_gpu_progress_wait(seen, 1);
+}
+
+/* D3D KickOff. Copied from the generated body; the only change is the wait
+ * at loc_001912E0. */
+/**
+ * sub_001912A0
+ * Original: 0x001912A0 - 0x00191384 (228 bytes, 60 insns)
+ * Category: game_render
+ * CC: cdecl, 0 params, returns int_or_void
+ * Frame: fpo_leaf
+ */
+void sub_001912A0(void)
+{
+    uint32_t ebp = 0;
+    ebp = g_ebp;  /* frameless: caller's frame */
+    int _flags = 0; /* fallback flag var */
+    uint32_t _fa = 0, _fb = 0;
+    int32_t _fas = 0, _fbs = 0;
+    (void)_fa; (void)_fb; (void)_fas; (void)_fbs;
+    int _cf = 0; /* carry flag */
+    uint32_t _seen = 0; unsigned _spins = 0;
+    ebp = g_seh_ebp; /* fpo_leaf: inherit caller's frame */
+
+loc_001912A0: ;
+    PUSH32(esp, ecx);
+    MEM32(esp) = ecx;
+    eax = MEM32(ecx + 8);
+    _fa = (uint32_t)(HI8(eax)) & 0xFFu; _fb = (uint32_t)(0x20) & 0xFFu;
+    _fas = (int32_t)(int8_t)(_fa); _fbs = (int32_t)(int8_t)(_fb); /* test HI8(eax), 0x20 (8-bit) */
+    _cf = 0; /* nothing borrows from zero */
+    if (TEST_NZ(_fa, _fb)) goto loc_00191327; /* jne: not equal / not zero */
+
+loc_001912AD: ;
+    _fa = (uint32_t)(LO8(eax)) & 0xFFu; _fb = (uint32_t)(4) & 0xFFu;
+    _fas = (int32_t)(int8_t)(_fa); _fbs = (int32_t)(int8_t)(_fb); /* test LO8(eax), 4 (8-bit) */
+    _cf = 0; /* nothing borrows from zero */
+    if (TEST_Z(_fa, _fb)) goto loc_001912B9; /* je: equal / zero */
+
+loc_001912B1: ;
+    ecx = MEM32(ecx + 0x35C);
+    goto loc_001912BB;
+
+loc_001912B9: ;
+    ecx = MEM32(ecx);
+
+loc_001912BB: ;
+    eax = MEM32(0x19DCE0);
+    eax = MEM32(eax + 0x2268);
+    (void)0; /* sfence: cache/ordering hint, nothing to model */
+    edx = MEM32(eax + 0x100410);
+    _cf = 0; /* logical op clears CF */
+    edx = edx | 0x10000;
+    _fa = (uint32_t)(edx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* or result */
+    MEM32(eax + 0x100410) = edx;
+    goto loc_001912E0;
+
+loc_001912E0: ;
+    _seen = nv2a_gpu_progress();
+    _fa = (uint32_t)(MEM32(eax + 0x100410)) & 0xFFFFFFFFu; _fb = (uint32_t)(0x10000) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* test MEM32(eax + 0x100410), 0x10000 (32-bit) */
+    _cf = 0; /* nothing borrows from zero */
+    if (TEST_NZ(_fa, _fb)) { jsrf_gpu_backoff(&_spins, _seen); goto loc_001912E0; } /* jne: not equal / not zero */
+
+loc_001912EC: ;
+    eax = MEM32(esp);
+    eax = MEM32(eax + 0x2264);
+    edx = ecx;
+    _cf = 0; /* logical op clears CF */
+    edx = edx & 0x3FFFFFF;
+    _fa = (uint32_t)(edx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* and result */
+    MEM32(eax + 0x40) = edx;
+    edx = MEM32(esp);
+    MEM32(edx + 0x2C) = ecx;
+    eax = MEM32(0x19DED0);
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(0) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 0 (32-bit) */
+    _cf = 0; /* nothing borrows from zero */
+    if (CMP_EQ(_fa, _fb)) goto loc_00191382; /* je: equal / zero */
+
+loc_00191311: ;
+    g_ebp = ebp; /* frame stays current across calls */
+    g_seh_ebp = ebp;
+    PUSH32(esp, 0x00191316u); RECOMP_ABI_CALL(0x0018E120u, sub_0018E120); /* call 0x0018E120 */
+
+loc_00191316: ;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(0) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 0 (32-bit) */
+    _cf = 0; /* nothing borrows from zero */
+    if (CMP_NE(_fa, _fb)) goto loc_00191311; /* jne: not equal / not zero */
+
+loc_0019131A: ;
+    eax = MEM32(esp);
+    _cf = 0; /* logical op clears CF */
+    MEM32(eax + 8) = MEM32(eax + 8) | 0x2000;
+    _fa = (uint32_t)(MEM32(eax + 8)) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* or result */
+    POP32(esp, ecx);
+    g_eflags = (g_eflags & ~0x8C5u) | ((0) ? 0x1u : 0u) | ((RECOMP_PARITY8(_fa)) ? 0x4u : 0u) | (((_fa == 0)) ? 0x40u : 0u) | (((_fas < 0)) ? 0x80u : 0u) | (((0 != 0)) ? 0x800u : 0u); /* flags across call boundary */
+    g_ebp = ebp; g_seh_ebp = ebp; esp += 4; return; /* ret */
+
+loc_00191327: ;
+    eax = 0x19DEC8;
+    _fb = (uint32_t)(0x40) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */
+    _cf = (int)((uint32_t)(eax) < (uint32_t)(0x40));
+    eax = eax - 0x40;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* sub result */
+    MEM32(ecx + 0x2264) = eax;
+    ecx = MEM32(esp);
+    eax = MEM32(ecx);
+    ecx = MEM32(ecx + 0x2264);
+    _cf = 0; /* logical op clears CF */
+    eax = eax & 0x3FFFFFF;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* and result */
+    MEM32(ecx + 0x40) = eax;
+    edx = MEM32(esp);
+    ecx = MEM32(edx + 0x2264);
+    MEM32(ecx + 0x44) = eax;
+    eax = MEM32(esp);
+    edx = MEM32(eax + 0x30);
+    eax = MEM32(eax + 0x34);
+    _fb = (uint32_t)(2) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */
+    _cf = (int)((uint32_t)(edx) < (uint32_t)(2));
+    edx = edx - 2;
+    _fa = (uint32_t)(edx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* sub result */
+    MEM32(eax) = edx;
+    eax = MEM32(esp);
+    ecx = MEM32(eax + 0x2ABC);
+    MEM32(eax + 0x2458) = ecx;
+    eax = MEM32(esp);
+    edx = MEM32(eax + 0x40);
+    MEM32(eax + 0x2AB8) = edx;
+
+loc_00191382: ;
+    POP32(esp, ecx);
+    g_ebp = ebp; g_seh_ebp = ebp; esp += 4; return; /* ret */
+
+}
+
+
+/* D3D_BlockOnTime (fence wait). Copied from the generated body; the
+ * additions are the semaphore registration on entry and the GPU wait in the
+ * spin at loc_001914F0. */
 /**
  * sub_00191440
  * Original: 0x00191440 - 0x00191526 (230 bytes, 83 insns)
@@ -56,6 +221,7 @@ void sub_00191440(void)
     (void)_fa; (void)_fb; (void)_fas; (void)_fbs;
     int _cf = 0; /* carry flag */
     ebp = g_seh_ebp; /* fpo_leaf: inherit caller's frame */
+    uint32_t _seen = 0; unsigned _spins = 0;
     jsrf_register_gpu_semaphore();
 
 loc_00191440: ;
@@ -183,6 +349,7 @@ loc_001914E2: ;
     /* nop */
 
 loc_001914F0: ;
+    _seen = nv2a_gpu_progress();
     ecx = MEM32(edx);
     esi = edi;
     _fb = (uint32_t)(ecx) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */
@@ -192,7 +359,7 @@ loc_001914F0: ;
     _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(esi) & 0xFFFFFFFFu;
     _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, esi (32-bit) */
     _cf = (int)(_fa < _fb);
-    if (CMP_B(_fa, _fb)) goto loc_001914F0; /* jb: below (unsigned <) */
+    if (CMP_B(_fa, _fb)) { jsrf_gpu_backoff(&_spins, _seen); goto loc_001914F0; } /* jb: below (unsigned <) */
 
 loc_001914FA: ;
     POP32(esp, ebp);
