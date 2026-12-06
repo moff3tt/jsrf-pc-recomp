@@ -191,13 +191,13 @@ Add-Choice $pd 'HDR peak (nits, 0 = display)' 'display' 'hdr_peak' '0' @('0', '4
 # ---- Controls -------------------------------------------------------------
 $pc = New-Page 'Controls'
 Add-Choice $pc 'Keyboard as controller' 'input' 'keyboard' 'on' $onoff 'Works alongside a pad.' | Out-Null
-Add-Choice $pc 'Layout' 'input' 'layout' 'keyboard_mouse' @('keyboard_mouse', 'keyboard', 'classic') 'keyboard_mouse: WASD, Space jump, Shift boost, E trick, Q turn, mouse spray/lock-on.' | Out-Null
+$cLayout = Add-Choice $pc 'Layout' 'input' 'layout' 'keyboard_mouse' @('keyboard_mouse', 'keyboard', 'classic') 'keyboard_mouse: WASD, Space jump, Shift boost, E trick, Q turn, mouse spray/lock-on.'
 Add-Choice $pc 'Mouse look' 'input' 'keyboard_mouse' 'on' $onoff 'The right stick: JSRF''s first-person look.' | Out-Null
 Add-Choice $pc 'Hold to look' 'mouse' 'look_hold' 'mouse3' @('mouse3', 'mouse2', 'mouse4', 'mouse5', 'lctrl', '') 'mouse3 = middle button. Empty: always look.' -editable | Out-Null
 Add-Choice $pc 'Mouse sensitivity' 'mouse' 'sensitivity' '1' @('0.5', '0.75', '1', '1.5', '2', '3') '' -editable | Out-Null
 Add-Choice $pc 'Invert Y' 'mouse' 'invert_y' 'off' $onoff '' | Out-Null
 Add-Choice $pc 'Mouse smoothing (ms)' 'mouse' 'smoothing' '50' @('0', '25', '50', '100') '' -editable | Out-Null
-Add-Heading $pc 'Bindings (empty = layout default). Double-click a row, then press a key or mouse button.'
+Add-Heading $pc 'Bindings. Double-click a row, then press a key or mouse button.'
 $grid = New-Object Windows.Forms.DataGridView
 $grid.Location = New-Object Drawing.Point(14, $pc.NextY); $grid.Size = New-Object Drawing.Size(548, 300)
 $grid.AllowUserToAddRows = $false; $grid.RowHeadersVisible = $false; $grid.ColumnCount = 3
@@ -215,7 +215,34 @@ $binds = [ordered]@{
     black = 'Black'; white = 'White'; right_thumb = 'R3'
     dpad_up = 'D-pad up'; dpad_down = 'D-pad down'; dpad_left = 'D-pad left'; dpad_right = 'D-pad right'
 }
-foreach ($k in $binds.Keys) { [void]$grid.Rows.Add($k, $binds[$k], (Get-Ini 'controls' $k '')) }
+# The layouts' keys, as src/main.c k_layout_*; classic is the toolkit's own map.
+$layoutKeys = @{
+    keyboard_mouse = @{ left_stick_up = 'w'; left_stick_down = 's'; left_stick_left = 'a'; left_stick_right = 'd'; walk = 'lalt'
+        a = 'space'; b = 'shift'; x = 'e'; y = 'q'; left_thumb = 'c'; right_thumb = 'v'; right_trigger = 'mouse1'; left_trigger = 'mouse2'
+        black = '1'; white = '2'; start = 'enter, escape'; back = 'tab'; dpad_up = 'up'; dpad_down = 'down'; dpad_left = 'left'; dpad_right = 'right'
+        right_stick_up = 'i'; right_stick_down = 'k'; right_stick_left = 'j'; right_stick_right = 'l' }
+    keyboard = @{ left_stick_up = 'w'; left_stick_down = 's'; left_stick_left = 'a'; left_stick_right = 'd'; walk = 'lalt'
+        a = 'space'; b = 'k'; x = 'j'; y = 'i'; left_thumb = 'c'; right_thumb = 'v'; left_trigger = 'q'; right_trigger = 'e'
+        black = '1'; white = '2'; start = 'enter, escape'; back = 'backspace'; dpad_up = 't'; dpad_down = 'g'; dpad_left = 'f'; dpad_right = 'h'
+        right_stick_up = 'up'; right_stick_down = 'down'; right_stick_left = 'left'; right_stick_right = 'right' }
+}
+function Layout-Key($layout, $k) {
+    $t = $layoutKeys[$layout]; if ($t -and $t.ContainsKey($k)) { return $t[$k] }; return ''
+}
+$script:curLayout = $cLayout.Text
+foreach ($k in $binds.Keys) {
+    $v = Get-Ini 'controls' $k ''
+    if ($v -eq '') { $v = Layout-Key $script:curLayout $k }
+    [void]$grid.Rows.Add($k, $binds[$k], $v)
+}
+# A new layout replaces the keys still at the old layout's default.
+$cLayout.Add_SelectedIndexChanged({
+    foreach ($r in $grid.Rows) {
+        $k = $r.Cells[0].Value
+        if ([string]$r.Cells[2].Value -eq (Layout-Key $script:curLayout $k)) { $r.Cells[2].Value = Layout-Key $cLayout.Text $k }
+    }
+    $script:curLayout = $cLayout.Text
+})
 $pc.Controls.Add($grid)
 
 function Get-KeyName([Windows.Forms.Keys]$k) {
@@ -258,7 +285,7 @@ $grid.Add_CellDoubleClick({
 $pc.NextY += 306
 $reset = New-Object Windows.Forms.Button
 $reset.Text = 'Reset bindings to layout'; $reset.Location = New-Object Drawing.Point(14, $pc.NextY); $reset.Width = 200
-$reset.FlatStyle = 'Flat'; $reset.Add_Click({ foreach ($r in $grid.Rows) { $r.Cells[2].Value = '' } })
+$reset.FlatStyle = 'Flat'; $reset.Add_Click({ foreach ($r in $grid.Rows) { $r.Cells[2].Value = Layout-Key $cLayout.Text $r.Cells[0].Value } })
 $pc.Controls.Add($reset)
 
 # ---- buttons --------------------------------------------------------------
@@ -267,7 +294,12 @@ function Save-Settings {
         $v = $f[2].Text.Trim()
         Set-Ini $f[0] $f[1] $v
     }
-    foreach ($r in $grid.Rows) { Set-Ini 'controls' $r.Cells[0].Value ([string]$r.Cells[2].Value).Trim() }
+    # Only changes from the layout go in the file: empty = the layout's key.
+    foreach ($r in $grid.Rows) {
+        $k = $r.Cells[0].Value; $v = ([string]$r.Cells[2].Value).Trim()
+        if ($v -eq (Layout-Key $cLayout.Text $k)) { $v = '' } elseif ($v -eq '') { $v = 'none' }
+        Set-Ini 'controls' $k $v
+    }
     [IO.File]::WriteAllLines($iniPath, $script:lines.ToArray(), (New-Object Text.ASCIIEncoding))
 }
 function Find-Exe {
