@@ -90,3 +90,4 @@ screenshots/
 launcher_assets/*
 !launcher_assets/*.ttf
 !launcher_assets/CREDITS.txt
+dist/
