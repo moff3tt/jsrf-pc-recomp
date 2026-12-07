@@ -92,3 +92,6 @@ launcher_assets/*
 !launcher_assets/CREDITS.txt
 dist/
 /JSRF Launcher.exe
+
+# Claude Code personal settings
+.claude/settings.local.json
