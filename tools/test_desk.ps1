@@ -250,11 +250,7 @@ $bSave = Add-Btn 'Save case' 85 {
 $bRec = Add-Btn 'Record' 75 {
     $n = Save-Case; if (-not $n) { return }
     Load-Cases
-    Start-Action "record $n" "record $n (play now: F8 checkpoint, F7 mark, F12 bug moment; close the game to finish)" {
-        Load-Cases
-        # A recording has no references yet: replay once to make them (an open bug stays open).
-        Start-Action "bless $n --keep-open" "making references for $n (one replay, do not touch the game)" { Load-Cases }.GetNewClosure()
-    }.GetNewClosure()
+    Start-Action "record $n" "record $n (play now: F8 checkpoint, F7 mark, F12 bug moment; close the game to finish)" { Load-Cases }
 } $true
 $bRun = Add-Btn 'Run' 60 {
     $n = Selected-Case; if (-not $n) { return }
