@@ -1,0 +1,25 @@
+{
+  "description": "Example long recording: 2.5 min of free skating across 99th Street from a save, with three checkpoints and a mark mid-boost. Replays to the frame (reads clock).",
+  "save": "skate_99th_long",
+  "timeout": 600,
+  "settings": "own",
+  "case": {
+    "type": "bug",
+    "title": "Boost screen: no darkening or stretch mid-boost on 99th Street",
+    "area": "99th Street",
+    "chapter": "2",
+    "severity": "minor",
+    "expected": "While boosting the picture keeps the normal brightness and aspect (original-console footage matches).",
+    "actual": "Fixed: boost darkened the whole frame (bump-env stage read black) and was stretched in widescreen. This case guards against a regression.",
+    "status": "fixed",
+    "created": "2026-12-08"
+  },
+  "waits": {},
+  "marks": {
+    "m1": {
+      "threshold": 0.02,
+      "tile": 0.253
+    }
+  },
+  "clock": "reads"
+}
