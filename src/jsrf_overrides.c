@@ -545,11 +545,36 @@ static int jsrf_hor_plus(void)
     return on;
 }
 
+/* The back end keeps full-height flat draws to the 4:3 frame under Hor+
+ * (nv2a_d3d11.c hor_plus_frame_only): the title's stripe pattern, parked
+ * past the 4:3 edges, otherwise shows as dark bars in the side areas. In
+ * play the same test could catch a wall squarely in front of the camera, so
+ * it is on only until the title is left. 0x230DEC is the "loaded" flag of
+ * resource slot 1 (the 16-byte slots at 0x230DD8, sub_00036E60): 1 from boot
+ * through the title, released when the title gives way to the menus, and 0
+ * through menus, character select and levels (snapshot diff, 99th St
+ * scenario, 12-08). If it is wrong somewhere, the clip is off: the old bars,
+ * never clipped 3D. */
+#define JSRF_TITLE_SLOT_LOADED 0x00230DECu
+void nv2a_d3d11_hor_plus_frame(int on);   /* video/nv2a_d3d11.h */
+
+static void jsrf_hor_plus_title_gate(void)
+{
+    static int s_last = -1;
+    int on = MEM32(JSRF_TITLE_SLOT_LOADED) != 0;
+    if (on != s_last) {
+        s_last = on;
+        nv2a_d3d11_hor_plus_frame(on);
+        fprintf(stderr, "[HOR+] title frame clip %s\n", on ? "on" : "off");
+    }
+}
+
 static void jsrf_hor_plus_planes(void)
 {
     float t, s;
     if (!jsrf_hor_plus())
         return;
+    jsrf_hor_plus_title_gate();
     /* In play: sec 1.25948, tan 0.765577 (= projection m23, the w scale). */
     t = MEMF(0x264E8Cu) * (4.0f / 3.0f);
     s = sqrtf(1.0f + t * t);
