@@ -15,3 +15,4 @@ Run from the project root (they read `game/default.xbe` and `src/recomp/gen/reco
   `tests/out/*/results.json`: pass/fail grid per case and run, trend charts
   (worst mark score, min fps, run time), latest commits and GPU. scenario.py
   refreshes it after each run; the Test Desk has a History button.
+- `adxdec.c` / `build_adxdec.cmd` - offline ADX decoder (`adxdec in.adx [out.wav]`, prints length/loop/peak/rms); `adx_census.py` tabulates every BGM file.

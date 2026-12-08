@@ -1,0 +1,145 @@
+# HQ music pack: notes
+
+Work in progress. Goal: play the player's own lossless copies of the soundtrack in
+place of the in-game ADX music (4-bit ADPCM), with game edits recreated from a
+shipped edit list (timestamps and gains only, never audio). Off by default
+(`music_pack` in jsrf.ini).
+
+## Track table
+
+Titles and artists come from the Garage jukebox tables in `default.xbe`
+(titles at VA 0x215D50, artists at 0x215DC8, 30 entries, parallel). File names
+are in `Media/Z_ADX/BGM`. All BGM files are ADX v3, stereo, 44.1 kHz.
+
+| ADX file | Title | Artist | 2002 OST track |
+|---|---|---|---|
+| buttrfly | Fly Like a Butterfly | Hideki Naganuma | 02 |
+| concept | The Concept of Love | Hideki Naganuma | 01 |
+| dealer | Funky Dealer | Hideki Naganuma | 03 |
+| future | Shape Da Future | Hideki Naganuma | 04 |
+| pathetic | Teknopathetic | Hideki Naganuma | 05 |
+| oldies | Oldies but Happies | Hideki Naganuma | 06 |
+| likeit | Like It Like This Like That | Hideki Naganuma | 07 |
+| lovelove | I Love Love You (Love Love Super Dimension Mix) | Guitar Vader, remixed by Hideki Naganuma | 08 |
+| baby_t | Baby-T | Guitar Vader | 09 |
+| ? (g_park?) | Humming the Bassline (D.S. Remix) | Hideki Naganuma, remixed by Deavid Soul | 10 |
+| rockiton | Rock It On (D.S. Remix) | Hideki Naganuma, remixed by Deavid Soul | 11 |
+| sneakman | Sneakman (Toronto Mix) | Hideki Naganuma, remixed by Toronto | 12 |
+| whatbout | What About the Future | Richard Jacques | 13 |
+| bokfresh | Bokfresh | Richard Jacques | 14 |
+| letmom | Let Mom Sleep (No Sleep Remix) | Hideki Naganuma, remixed by Richard Jacques | 15 |
+| thats | That's Enough (B.B. Rights Mix) | Hideki Naganuma, remixed by B.B. Rights | 16 |
+| sweet | Sweet Soul Brother (B.B. Rights Mix) | Hideki Naganuma, remixed by B.B. Rights | 17 |
+| grace | Grace & Glory (B.B. Rights Mix) | Hideki Naganuma, remixed by B.B. Rights | 18 |
+| aisle10 | Aisle 10 (Hello Allison) | Scapegoat Wax | none |
+| answer | The Answer (Latch Bros Remix) | Bran Van 3000, remixed by The Latch Brothers | none |
+| birthday | Birthday Cake | Cibo Matto | none |
+| bounce | Latch Brother Bounce | The Latch Brothers | none |
+| intent | Statement of Intent | bis | none |
+| koto | Koto Stomp | The Latch Brothers | none |
+| latchula | Count Latchula | The Latch Brothers | none |
+| mic | Rockin' the Mic (Latch Bros Remix) | The Prunes, remixed by The Latch Brothers | none |
+| model | I'm Not a Model | Russell Simins | none |
+| poompoom | Me Likey the Poom Poom | The Latch Brothers | none |
+| scrappy | The Scrappy (Latch Bros Remix) | BS 2000, remixed by The Latch Brothers | none |
+| victory | Ill Victory Beat | The Latch Brothers | none |
+
+Not in the jukebox (game cues): title, g_park, ending, ending_l, ending_s, clear,
+g_over, clr_dj1, dj_demo1. OST tracks 19 (Jet Set Medley Future) and 20-22
+(jingles) may cover some; the aligner will tell. The level music is 16 pre-mixed
+sets (s_set_01a..09b, set_04, set_06), 11-26 min each, built from the songs above.
+
+Only the exact version used in the game will align. For the remixes, an original
+album version of the same song will not match.
+
+## How the game plays music (CRI ADX, reverse engineered)
+
+| Address | Role |
+|---|---|
+| `sub_0013AEB0(adxt, path)` | ADXT_StartFname: stops the stream, opens `path` (ADXF handle at adxt+8). 7 call sites; BGM ones in sub_00116AB0, sub_00117060 index the path table at 0x1D3878 (8-byte entries: id, path). |
+| 0x27C720 | ADXT object array (+0 used, +1 state, 2 = playing, +4 ADXB). Server loop sub_0013BDF0. |
+| `sub_00142D10` / `sub_00142C70(adxb)` | ADXB exec / ExecOneAdx: get a write window in the output ring (callback +0x88), set up (sub_00142A40), decode (sub_00143A20), finish (sub_00142BA0), commit (callback +0x90). |
+| ADXB fields | +8 decoder, +0x50 input (ADX frames), +0x54 input bytes, +0x58 channels, +0x5C bytes/frame (18), +0x60 samples/frame (32), +0x64 output ring base, +0x6C right-channel offset, +0x70/+0x74/+0x78 write window, +0xA0 samples out, +0xA4 bytes in. |
+| `sub_00143A20(dec)` | Decode step. dec: +0x0C state (2 run, 3 done), +0x10 frames decoded, +0x14 channels, +0x18 src, +0x1C frame count, +0x20/+0x24 left/right output (planar int16), +0x28/+0x2C history, +0x30/+0x32 coef1/coef2. |
+| `sub_00144E00` | Mono frame decoder `(src, nframes, dst, hist, coef1, coef2)`, returns frames decoded (stops at an end marker: scale top bit set). |
+| `sub_00145540` | Stereo dispatch on [0x2615B0]: `sub_00144F60` or `sub_00145210`. |
+
+Neither ADXB nor the decoder keeps an absolute song position: the ADXT layer loops
+by re-reading the file from the loop start, and decoding just continues.
+
+## Runtime design
+
+1. Override `sub_0013AEB0`: if `path` is a BGM file covered by the pack, map its
+   decoder (`[[adxt+4]+8]`) to the pack track; otherwise clear the mapping.
+2. Override `sub_00143A20`: run the original decode, then for a mapped decoder
+   find the sample position from the ADX bytes at dec+0x18 by matching them
+   against the host copy of the ADX file. Try the expected position (last + n),
+   then the loop start, then 0, then a full search (rare, logged). On a match,
+   overwrite the left/right output with the pack's PCM for those samples. No
+   match means the original decode stays.
+3. The pack holds one FLAC per ADX, on the ADX's own timeline (same sample count),
+   so loops, fades, volume and SFX balance stay the game's.
+
+## Census (phase 2, tools/adx_census.py)
+
+Decoded offline with `tools/adxdec.c` (build: `tools/build_adxdec.cmd`). Times in seconds. Loop end equals the
+stream end in every file. Every file clips at full scale (peak 32768), RMS about -10 to -12 dBFS.
+Decoder not yet checked against the game or the OST; phase 3 (aligner on sweet vs OST 17) will show it.
+
+| file | length | samples | loop start (s) | loop end (s) | peak | rms dBFS |
+|---|---|---|---|---|---|---|
+| aisle10 | 3:10.96 | 8421525 | 19.19 | 190.96 | 32768 | -11.9 |
+| answer | 4:03.67 | 10745652 | 12.40 | 243.67 | 32768 | -12.1 |
+| baby_t | 1:29.60 | 3951214 | 13.31 | 89.60 | 32768 | -10.2 |
+| birthday | 2:43.84 | 7225226 | 17.61 | 163.84 | 32768 | -11.1 |
+| bokfresh | 3:16.50 | 8665440 | 57.74 | 196.50 | 32768 | -11.6 |
+| bounce | 4:19.17 | 11429312 | 16.65 | 259.17 | 32768 | -12.4 |
+| buttrfly | 3:20.40 | 8837838 | 31.55 | 200.40 | 32768 | -9.8 |
+| clear | 0:08.41 | 370840 | none | none | 32768 | -12.1 |
+| clr_dj1 | 1:42.47 | 4518759 | 21.83 | 102.47 | 32768 | -11.3 |
+| concept | 3:30.01 | 9261654 | 60.51 | 210.01 | 32768 | -11.2 |
+| dealer | 3:22.07 | 8911323 | 11.13 | 202.07 | 32768 | -11.1 |
+| dj_demo1 | 1:35.97 | 4232456 | 15.34 | 95.97 | 32540 | -11.3 |
+| ending | 3:18.19 | 8739997 | none | none | 32768 | -12.4 |
+| ending_l | 4:06.33 | 10862999 | none | none | 32768 | -10.7 |
+| ending_s | 3:50.59 | 10168966 | none | none | 32768 | -10.7 |
+| future | 3:30.46 | 9281202 | 94.16 | 210.46 | 32768 | -10.7 |
+| g_over | 0:23.88 | 1052957 | 12.85 | 23.88 | 32768 | -13.7 |
+| g_park | 4:08.35 | 10952255 | 1.49 | 248.35 | 32768 | -13.9 |
+| grace | 3:46.23 | 9976931 | 41.27 | 226.23 | 32768 | -12.3 |
+| intent | 2:43.39 | 7205282 | 49.45 | 163.39 | 32768 | -11.2 |
+| koto | 2:50.47 | 7517532 | 59.11 | 170.47 | 32768 | -11.2 |
+| latchula | 3:57.93 | 10492724 | 29.94 | 237.93 | 32768 | -8.6 |
+| letmom | 3:11.70 | 8453875 | 15.64 | 191.70 | 32768 | -12.4 |
+| likeit | 2:43.95 | 7230378 | 43.95 | 163.95 | 32768 | -12.2 |
+| lovelove | 4:33.16 | 12046378 | 23.23 | 273.16 | 32768 | -10.9 |
+| mic | 3:05.52 | 8181333 | 1.49 | 185.52 | 32768 | -14.5 |
+| model | 3:07.21 | 8255955 | 2.02 | 187.21 | 32768 | -11.1 |
+| oldies | 3:03.93 | 8111286 | 28.44 | 183.93 | 32768 | -11.4 |
+| pathetic | 3:43.68 | 9864497 | 1.68 | 223.68 | 32768 | -12.5 |
+| poompoom | 3:13.49 | 8532731 | 1.49 | 193.49 | 32768 | -9.9 |
+| rockiton | 6:32.67 | 17316655 | 19.95 | 392.67 | 32768 | -11.9 |
+| s_set_01a | 24:30.00 | 64827019 | 7.41 | 1461.71 | 32768 | -11.0 |
+| s_set_01b | 24:21.72 | 64461930 | 7.41 | 1461.72 | 32768 | -11.0 |
+| s_set_02a | 24:33.75 | 64992463 | 7.40 | 1473.75 | 32768 | -11.6 |
+| s_set_02b | 24:33.75 | 64992463 | 7.40 | 1473.75 | 32768 | -11.6 |
+| s_set_03a | 18:47.43 | 49719653 | 7.40 | 1127.43 | 32768 | -11.3 |
+| s_set_03b | 18:47.43 | 49719653 | 7.40 | 1127.43 | 32768 | -11.3 |
+| s_set_05a | 22:46.50 | 60262568 | 7.40 | 1366.50 | 32768 | -11.3 |
+| s_set_05b | 22:46.50 | 60262568 | 7.40 | 1366.50 | 32768 | -11.3 |
+| s_set_06 | 11:03.10 | 29242508 | 14.77 | 663.10 | 32768 | -10.0 |
+| s_set_07a | 24:40.18 | 65275914 | 7.40 | 1480.18 | 32768 | -11.0 |
+| s_set_07b | 24:40.17 | 65275658 | 7.40 | 1480.17 | 32768 | -11.0 |
+| s_set_08a | 23:26.69 | 62034843 | 7.40 | 1406.69 | 32768 | -10.5 |
+| s_set_08b | 23:26.69 | 62034843 | 7.40 | 1406.69 | 32768 | -10.5 |
+| s_set_09a | 25:54.67 | 68560883 | 7.40 | 1554.67 | 32768 | -10.5 |
+| s_set_09b | 25:54.68 | 68561171 | 7.41 | 1554.68 | 32768 | -10.5 |
+| scrappy | 2:32.75 | 6736183 | 27.84 | 152.75 | 32768 | -8.0 |
+| set_04 | 19:48.08 | 52394529 | 14.92 | 1188.08 | 32768 | -11.3 |
+| set_06 | 10:55.93 | 28926348 | 7.60 | 655.93 | 32768 | -10.0 |
+| sneakman | 3:56.85 | 10445007 | 26.27 | 236.85 | 32768 | -10.6 |
+| sweet | 3:20.35 | 8835614 | 22.06 | 200.35 | 32768 | -12.4 |
+| thats | 3:32.32 | 9363226 | 13.77 | 212.32 | 32768 | -11.4 |
+| title | 3:40.65 | 9730496 | none | none | 32768 | -11.3 |
+| victory | 2:56.21 | 7770728 | 47.58 | 176.21 | 32768 | -11.8 |
+| whatbout | 4:05.06 | 10806963 | 3.27 | 245.06 | 32768 | -11.0 |
