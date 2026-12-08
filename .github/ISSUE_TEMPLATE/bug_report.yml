@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in the game looks, sounds or behaves differently from the original Xbox version
+labels: ["bug", "needs-repro"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do not attach game files, ISOs or texture dumps.
+        Tip: press F12 in game at the moment you see the problem; it writes a screenshot to `screenshots/` and a `[MARK]` line to `jsrf.log`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should happen
+      description: Compare against the original console if you can (video link welcome).
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where (area, chapter, spot)
+      placeholder: "Rokkaku-dai Heights, Ch.4, near the Garage stairs"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Does it happen every time? Does a fresh save or restart change it?
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings that differ from the defaults
+      description: Paste the changed keys from `jsrf.ini` (resolution scale, AA, widescreen, display mode, packs).
+  - type: input
+    id: system
+    attributes:
+      label: GPU, driver version, Windows version
+      placeholder: "RTX 3060, 566.36, Windows 11 24H2"
+    validations:
+      required: true
+  - type: dropdown
+    id: vanilla
+    attributes:
+      label: Does it happen with the vanilla (default) settings and no texture pack?
+      options: ["Yes", "No, only with my settings", "Not tested"]
+  - type: textarea
+    id: files
+    attributes:
+      label: Attachments
+      description: Drag in `jsrf.log` (and `jsrf.prev.log` if the problem was in the previous run) and any F12 screenshots.
