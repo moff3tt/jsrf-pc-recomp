@@ -318,6 +318,11 @@ class Run:
             env["RECOMP_PAD_SYNC"] = self.syncdir
         if live:
             env["RECOMP_PAD_LIVE"] = live
+        # "reads": the movie is played and recorded where the game reads the
+        # pad (jsrf_overrides.c XInputGetState), read for read; a recording
+        # replays to the frame. Older movies (load_99th) keep the flip clock.
+        if record_to or s.get("clock"):
+            env["RECOMP_PAD_CLOCK"] = "reads" if record_to else s["clock"]
         if self.config != CONFIG and not play:
             # The player's settings, minus whatever would disturb a replay.
             env["RECOMP_KEYBOARD"] = "0"
@@ -833,6 +838,10 @@ def cmd_record(a):
     s = load_scenario(a.name)
     if a.save:
         s["save"] = a.save
+    cfg = read_case_json(d)
+    if cfg.get("clock") != "reads":
+        cfg["clock"] = "reads"          # see Run: env RECOMP_PAD_CLOCK
+        write_case_json(d, cfg)
     if s["settings"] == "own":
         # The case replays with the player's settings as they are now.
         src = os.path.join(ROOT, "jsrf.ini")

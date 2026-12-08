@@ -708,3 +708,143 @@ loc_00153B34: ;
     #undef fp_st1
 }
 
+
+/* ── XInputGetState: where the pad movie plays and records ─────────────
+ *
+ * sub_001C3E14 is XAPI's XInputGetState(hDevice, pState): 0x57 for a bad
+ * handle type, 0x48F when nothing is plugged in, else the packet number at
+ * pState and the 18-byte XINPUT_GAMEPAD at pState+4. The body below is the
+ * generated one unchanged; after a successful read the toolkit's pad movie
+ * (RECOMP_PAD_CLOCK=reads) sees what the game got, on the game's own thread,
+ * and a replay puts the recorded state there instead. That is what makes a
+ * long recording of live play replay to the frame: the default clock applies
+ * the movie on the USB thread and lands each change a frame early or late by
+ * host timing. Pads are numbered in the order their handles first read. */
+int usb_gamepad_title_read(int pad, uint8_t *gp, uint32_t *packet);
+
+static void jsrf_xinput_get_state_body(void)
+{
+    uint32_t ebp = 0;
+    ebp = g_ebp;  /* frameless: caller's frame */
+    int _flags = 0; /* fallback flag var */
+    uint32_t _fa = 0, _fb = 0;
+    int32_t _fas = 0, _fbs = 0;
+    (void)_fa; (void)_fb; (void)_fas; (void)_fbs;
+    int _cf = 0; /* carry flag */
+    ebp = g_seh_ebp; /* fpo_leaf: inherit caller's frame */
+
+loc_001C3E14: ;
+    PUSH32(esp, ebx);
+    PUSH32(esp, esi);
+    _cf = 0; /* xor clears CF */
+    ebx = 0; /* xor self */
+    _fa = (uint32_t)(ebx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* xor result */
+    { uint32_t _icall_esp = g_esp;
+    g_ebp = ebp; g_seh_ebp = ebp; { uint32_t _icall_target = MEM32(0x1C4008); PUSH32(esp, 0x001C3E1Eu); RECOMP_ICALL_SAFE_AT(_icall_target, _icall_esp, 0x001C3E18u); } /* indirect call */
+    }
+
+loc_001C3E1E: ;
+    edx = MEM32(esp + 0xC);
+    _fa = (uint32_t)(MEM8(edx + 0xA3)) & 0xFFu; _fb = (uint32_t)(1) & 0xFFu;
+    _fas = (int32_t)(int8_t)(_fa); _fbs = (int32_t)(int8_t)(_fb); /* cmp MEM8(edx + 0xA3), 1 (8-bit) */
+    _cf = (int)(_fa < _fb);
+    if (CMP_NE(_fa, _fb)) goto loc_001C3E30; /* jne: not equal / not zero */
+
+loc_001C3E2B: ;
+    PUSH32(esp, 0x57);
+    POP32(esp, esi);
+    goto loc_001C3E76;
+
+loc_001C3E30: ;
+    ecx = MEM32(edx);
+    _fa = (uint32_t)(ecx) & 0xFFFFFFFFu; _fb = (uint32_t)(0) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp ecx, 0 (32-bit) */
+    _cf = 0; /* nothing borrows from zero */
+    if (CMP_EQ(_fa, _fb)) goto loc_001C3E3C; /* je: equal / zero */
+
+loc_001C3E36: ;
+    _fa = (uint32_t)(MEM8(ecx + 4)) & 0xFFu; _fb = (uint32_t)(2) & 0xFFu;
+    _fas = (int32_t)(int8_t)(_fa); _fbs = (int32_t)(int8_t)(_fb); /* test MEM8(ecx + 4), 2 (8-bit) */
+    _cf = 0; /* nothing borrows from zero */
+    if (TEST_Z(_fa, _fb)) goto loc_001C3E41; /* je: equal / zero */
+
+loc_001C3E3C: ;
+    ebx = 0x48F;
+
+loc_001C3E41: ;
+    ecx = MEM32(edx + 8);
+    PUSH32(esp, edi);
+    edi = MEM32(esp + 0x14);
+    MEM32(edi) = ecx;
+    ecx = ZX8(MEM8(edx + 0xA3));
+    ecx = ecx + ecx * 2;
+    ecx = MEM32(ecx * 8 + 0x1BC92C);
+    ecx = ZX8(MEM8(ecx));
+    esi = edx + 0x14;
+    edx = ecx;
+    _fb = (uint32_t)(4) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* add source, before the write */
+    _cf = (int)((((uint64_t)(edi) + (uint64_t)(4)) >> 32) & 1);
+    edi = edi + 4;
+    _fa = (uint32_t)(edi) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* add result */
+    if (((2) & 31u)) _cf = (int)(((uint32_t)(ecx) >> (((((2) & 31u)) - 1) & 31u)) & 1u);
+    ecx = (uint32_t)(ecx) >> ((2) & 31u);
+    _fa = (uint32_t)(ecx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* shift result */
+    { uint64_t _n = (uint64_t)ecx * 4u;
+    if (!g_df && esi < 0xFD000000u && edi < 0xFD000000u && (uint64_t)esi + _n <= 0xFD000000u && (uint64_t)edi + _n <= 0xFD000000u) {
+      uint8_t *_d = (uint8_t*)XBOX_PTR(edi), *_s = (uint8_t*)XBOX_PTR(esi);
+      if ((uint64_t)edi + _n <= esi || (uint64_t)esi + _n <= edi) memcpy(_d, _s, (size_t)_n);
+      else { uint32_t _i; for (_i = 0; _i < ecx; _i++) MEM32(edi + _i*4u) = MEM32(esi + _i*4u); }
+      esi += ecx * 4u; edi += ecx * 4u; }
+    else { uint32_t _i; int32_t _st = RECOMP_DF_STEP(4);
+      for (_i = 0; _i < ecx; _i++) MEM32(edi + _i*_st) = MEM32(esi + _i*_st);
+      esi += ecx * _st; edi += ecx * _st; }
+    ecx = 0; } /* rep movsd */
+    ecx = edx;
+    _cf = 0; /* logical op clears CF */
+    ecx = ecx & 3;
+    _fa = (uint32_t)(ecx) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* and result */
+    { uint64_t _n = (uint64_t)ecx * 1u;
+    if (!g_df && esi < 0xFD000000u && edi < 0xFD000000u && (uint64_t)esi + _n <= 0xFD000000u && (uint64_t)edi + _n <= 0xFD000000u) {
+      uint8_t *_d = (uint8_t*)XBOX_PTR(edi), *_s = (uint8_t*)XBOX_PTR(esi);
+      if ((uint64_t)edi + _n <= esi || (uint64_t)esi + _n <= edi) memcpy(_d, _s, (size_t)_n);
+      else { uint32_t _i; for (_i = 0; _i < ecx; _i++) MEM8(edi + _i*1u) = MEM8(esi + _i*1u); }
+      esi += ecx * 1u; edi += ecx * 1u; }
+    else { uint32_t _i; int32_t _st = RECOMP_DF_STEP(1);
+      for (_i = 0; _i < ecx; _i++) MEM8(edi + _i*_st) = MEM8(esi + _i*_st);
+      esi += ecx * _st; edi += ecx * _st; }
+    ecx = 0; } /* rep movsb */
+    esi = ebx;
+    POP32(esp, edi);
+
+loc_001C3E76: ;
+    SET_LO8(ecx, LO8(eax));
+    { uint32_t _icall_esp = g_esp;
+    g_ebp = ebp; g_seh_ebp = ebp; { uint32_t _icall_target = MEM32(0x1C4004); PUSH32(esp, 0x001C3E7Eu); RECOMP_ICALL_SAFE_AT(_icall_target, _icall_esp, 0x001C3E78u); } /* indirect call */
+    }
+    _cf = g_eflags & 1u; /* callee carry */
+
+loc_001C3E7E: ;
+    eax = esi;
+    POP32(esp, esi);
+    POP32(esp, ebx);
+    g_ebp = ebp; g_seh_ebp = ebp; esp += 12; return; /* ret 8 */
+
+}
+
+void sub_001C3E14(void)
+{
+    static uint32_t handles[4];
+    uint32_t h = MEM32(esp + 4), st = MEM32(esp + 8);
+    int pad;
+
+    jsrf_xinput_get_state_body();
+    if (eax != 0 || !st)
+        return;
+    for (pad = 0; pad < 4 && handles[pad] && handles[pad] != h; pad++)
+        ;
+    if (pad == 4)
+        return;
+    handles[pad] = h;
+    usb_gamepad_title_read(pad, (uint8_t *)XBOX_PTR(st + 4),
+                           (uint32_t *)XBOX_PTR(st));
+}
