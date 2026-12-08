@@ -385,6 +385,10 @@ static const char *const k_jsrf_defaults[] = {
      * with the surfaces they start on; nudged toward passing their GEQUAL
      * test, the tie stops flipping from frame to frame. */
     "RECOMP_GPU_VOLUME_ZBIAS=4",
+    /* The Xbox D3D runtime's screen-space offset: its full-screen covers
+     * (logo fades, cutscene letterbox) start at 0.53125, and without this
+     * the scene showed through a 1-pixel line at the left and top. */
+    "RECOMP_GPU_SCREEN_OFFSET=0.53125",
     /* JSRF draws only 4:3. In 16:9 its camera culling is widened
      * (jsrf_overrides.c jsrf_hor_plus_planes) and the back end presses each
      * 4:3 draw to fit, a wider view instead of a stretched one. */
