@@ -459,6 +459,14 @@ def drive(run, s, mode):
                     wait = {"name": name, "since": now,
                             "opts": wait_opts(s, name), "best": None}
                     recent = []
+                    if wait["opts"].get("free"):
+                        # No picture: release at once, so a checkpoint in
+                        # live gameplay does not delay the input after it.
+                        open(os.path.join(run.syncdir, name), "ab").close()
+                        res["waits"].append({"name": name, "matched": True,
+                                             "after": 0.0, "score": None,
+                                             "free": True})
+                        wait = None
                 elif kind == "mark":
                     if not run.purposes:
                         run.asked_at = now

@@ -107,3 +107,8 @@ the display windowed on replay. `notes.md` holds the steps.
 case list, case form, and buttons for New, Save case, Record, Run, Run all,
 Bless (asks first), Open report/folder and Export bug report (copied to the
 clipboard). Each action runs `tools/scenario.py` in the background.
+
+A wait can be `"free": true` in `scenario.json` `waits`: it is released at once
+with no picture, so a checkpoint during live gameplay does not delay the input
+after it. Keep recordings short (menus, then under about 20 s of play): long
+free-skating recordings drift from the original path on replay.
