@@ -159,3 +159,15 @@ Game ADX against the 2002 OST FLACs (sweet/17, pathetic/05, grace/18, thats/16):
 - Consequence: the edit list needs a linear time warp (offset + ppm drift) per segment, and the
   aligner must use windowed cross-correlation, not a global offset. Replacement is by
   position, so sub-millisecond phase differences do not matter in the pack.
+
+## Phase 4: per-track alignment map (tools/music_map.py -> docs/music_map.json)
+`python tools/music_map.py <BGM dir> <OST dir> docs/music_map.json [names]` aligns the 17 singles
+(8 s windows, coarse decimated search for the first, narrow +-0.5 s tracking after, then the longest
+line is extended outward and clamped into the source). Only sample positions, ppm and gain ship.
+- All 17 map as ONE linear segment each (offset + ppm drift); no mid-track edits found. Game audio
+  that falls outside the album track (lead-in, tail) stays game-only.
+- Typical offset: game = OST + ~1.3 s lead-in (src_start 0 at adx ~1.3 s). Drift: ~0 for most,
+  +13..+15 ppm for sweet/thats/grace, +35 for baby_t. Exceptions: whatbout (first ~16 s do not
+  match; the intro differs), letmom (+5.7 s), sneakman (+3.2 s, a near-identical waveform, resid 0.02).
+- Gain src/adx is 0.5-0.97: the game masters are louder; the pack should normalise to the game level.
+- Next: level sets (s_set_*, set_*) against the singles/album tracks, then the runtime hook (phase 5).
