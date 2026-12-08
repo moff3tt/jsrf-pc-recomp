@@ -83,7 +83,7 @@ $script:cases = @()
 function Load-Cases {
     $sel = $(if ($list.SelectedItems.Count) { $list.SelectedItems[0].Text } else { $null })
     $list.Items.Clear()
-    try { $script:cases = @(Run-Json 'list --json' | ConvertFrom-Json) } catch { $script:cases = @() }
+    try { $script:cases = @(ConvertFrom-Json (Run-Json 'list --json') | ForEach-Object { $_ }) } catch { $script:cases = @() }
     foreach ($c in $script:cases) {
         $lr = [string]$c.last_result; $res = $(if ($lr) { $lr.ToUpper() } else { "never run" })
         $it = New-Object Windows.Forms.ListViewItem($c.name)
