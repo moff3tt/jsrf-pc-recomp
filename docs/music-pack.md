@@ -171,3 +171,31 @@ line is extended outward and clamped into the source). Only sample positions, pp
   match; the intro differs), letmom (+5.7 s), sneakman (+3.2 s, a near-identical waveform, resid 0.02).
 - Gain src/adx is 0.5-0.97: the game masters are louder; the pack should normalise to the game level.
 - Next: level sets (s_set_*, set_*) against the singles/album tracks, then the runtime hook (phase 5).
+
+## Phase 5: level sets against the 2002 OST (tools/music_sets.py -> docs/music_sets.json)
+`python tools/music_sets.py <BGM dir> <OST dir> docs/music_sets.json [set ...]` (~3 min per set).
+Each 8 s window (4 s step) is matched against ALL 22 album tracks at once (decimated xcorr on the
+concatenated tracks, refined at full rate); runs on one track + one offset line merge into segments.
+Coverage of each set by album audio (the rest = DJ voice, licensed songs, crossfades: game-only):
+
+| set | cov | album tracks used (OST #) |
+|---|---|---|
+| s_set_01a/b | 97/99% | 2,3,8,11,13,15,19 |
+| s_set_03a/b | 99%+ | 4,5,7,9,12,15,19 |
+| s_set_07a/b | 100%+ | 2,4,5,11,12,13,19 (+20 in b) |
+| s_set_09a/b | 81-82% | 1,2,3,5,8,12,19 |
+| s_set_08a/b | 63% | 1,4,14,16,19 |
+| s_set_05a/b | 61% | 6,7,9,16,17 |
+| s_set_02a/b | 36-38% | 6,7,17 |
+| s_set_06 / set_06 | 31-32% | 14 |
+| set_04 | 0% | none (all licensed/other?) |
+
+- OST 19 (Jet Set Medley Future) is inside most sets; 20 (Station #2) appears in 07b. Humming the
+  Bassline (10) was not found in any set.
+- Unmatched stretches are expected to be the 12 licensed songs (intent, victory, model, poompoom,
+  birthday, answer, bounce, latchula, aisle10, koto, mic, scrappy; list from the JetSetPedia page).
+  Answer and Scrappy remixes were never released, so they can never be packed.
+- Known wart: coverage can exceed 100% because neighbouring segments overlap at the 8 s window
+  edges; the edit-list builder must trim overlaps.
+- a/b pairs map to the same tracks; their difference (order / DJ lines) is not yet examined.
+- Next: phase 6 runtime hook; first check the decoder against RECOMP_AUDIO_WAV.
