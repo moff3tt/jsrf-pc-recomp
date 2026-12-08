@@ -2,7 +2,10 @@
 """Scenario tests: replay recorded pad input from a known save and check the
 screen, the log and the frame rate.
 
-    py -3 tools/scenario.py list
+    py -3 tools/scenario.py list [--json]
+    py -3 tools/scenario.py new NAME --type bug|regression|area|system
+                            (--save SAVE | --current) [--title ...]
+    py -3 tools/scenario.py export NAME
     py -3 tools/scenario.py run [NAME ...] [--video] [--keep] [--env V=X]
     py -3 tools/scenario.py record NAME --save SAVE [--live FILE]
     py -3 tools/scenario.py calibrate NAME [--runs 3]
@@ -789,8 +792,27 @@ def cmd_bless(a):
         cleanup(run.out)
     print("%s %s; references in %s" % (r["status"].upper(), r["reason"],
                                        os.path.join(s["dir"], "ref")))
+    if r["status"] == "pass" and s["case"].get("status") == "open" \
+            and not a.keep_open:
+        cfg = read_case_json(s["dir"])
+        cfg["case"]["status"] = "fixed"
+        cfg["case"]["fixed"] = datetime.date.today().isoformat()
+        write_case_json(s["dir"], cfg)
+        print("case %s is now fixed (its references are the good picture)"
+              % a.name)
     print("report: " + write_report(out, [r]))
     return 0 if r["status"] == "pass" else 1
+
+
+def write_case_json(s_dir, cfg):
+    with open(os.path.join(s_dir, "scenario.json"), "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+
+
+def read_case_json(s_dir):
+    with open(os.path.join(s_dir, "scenario.json"), encoding="utf-8") as f:
+        return json.load(f)
 
 
 def cmd_record(a):
@@ -798,21 +820,32 @@ def cmd_record(a):
     os.makedirs(d, exist_ok=True)
     sj = os.path.join(d, "scenario.json")
     if not os.path.exists(sj):
-        with open(sj, "w") as f:
-            json.dump({"description": "", "save": a.save, "timeout": 600,
-                       "waits": {}, "marks": {}}, f, indent=2)
+        write_case_json(d, {"description": "", "save": a.save, "timeout": 600,
+                            "waits": {}, "marks": {}})
     s = load_scenario(a.name)
     if a.save:
         s["save"] = a.save
+    if s["settings"] == "own":
+        # The case replays with the player's settings as they are now.
+        src = os.path.join(ROOT, "jsrf.ini")
+        if os.path.exists(src):
+            shutil.copy(src, os.path.join(d, "settings.ini"))
+            print("settings: copied jsrf.ini to %s" % os.path.join(
+                d, "settings.ini"), flush=True)
+        else:
+            print("settings: no jsrf.ini, using the pinned test settings",
+                  flush=True)
     out = stamp_dir()
     movie = os.path.join(d, "movie.pad")
     live = os.path.abspath(a.live) if a.live else None
+    # play=True: the keyboard stays on, you are playing the case.
     run = Run(s, os.path.join(out, a.name), "record", live=live,
-              record_to=movie)
-    print("recording to %s; F8 = checkpoint, F7 = mark; close the window to"
-          " finish.\nlog: %s\nscreenshots: touch %s" % (movie, run.log_path,
-                                                       run.trigger), flush=True)
+              record_to=movie, play=True)
+    print("recording to %s\nF8 = checkpoint, F7 = mark, F12 = bug moment "
+          "(screenshot + log mark); close the game to finish.\nlog: %s"
+          % (movie, run.log_path), flush=True)
     res = {"marks": []}
+    seen_lines = 0                      # lines of the movie already reported
     while run.alive():
         for line in run.lines():
             run.scan(line)
@@ -825,10 +858,36 @@ def cmd_record(a):
                 for p in purposes:
                     res["marks"].append(check_mark(run, s, "record", p[1],
                                                    m.group(1)))
-        time.sleep(0.1)
+        # One status line per checkpoint and mark, read from the movie file
+        # the toolkit is writing.
+        try:
+            with open(movie, encoding="utf-8", errors="replace") as f:
+                mv = f.read().splitlines()
+        except OSError:
+            mv = []
+        for ln in mv[seen_lines:]:
+            m = re.match(r"\s*(\d+)\s+(wait|mark)\s+(\S+)", ln)
+            if m:
+                print("%s %s (frame %s)" % (
+                    "checkpoint" if m.group(2) == "wait" else "mark",
+                    m.group(3), m.group(1)), flush=True)
+        seen_lines = len(mv)
+        time.sleep(0.2)
     run.stop()
+    rec = os.path.join(d, "recorded")
+    os.makedirs(rec, exist_ok=True)
+    info = dict(capture_system())
+    info["adapter"] = run.adapter
+    info["recorded"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    with open(os.path.join(rec, "system.json"), "w") as f:
+        json.dump(info, f, indent=1)
+    shutil.copy(run.log_path, os.path.join(rec, "record.log"))
+    f12 = os.path.join(run.out, "f12")
+    if os.path.isdir(f12):
+        shutil.copytree(f12, os.path.join(rec, "f12"), dirs_exist_ok=True)
     print("recorded %s; references: %s" % (
         movie, ", ".join(mk["name"] for mk in res["marks"]) or "none"))
+    print("next: run `bless %s` to make the waits' references" % a.name)
     return 0
 
 
@@ -886,13 +945,151 @@ def cmd_save_import(a):
     return 0
 
 
+def case_status(name):
+    """The case's last replay from tests/out: 'pass', 'fail', 'flaky' or None."""
+    if not os.path.isdir(OUT):
+        return None
+    for stamp in sorted(os.listdir(OUT), reverse=True):
+        rj = os.path.join(OUT, stamp, "results.json")
+        if not os.path.isfile(rj):
+            continue
+        try:
+            with open(rj, encoding="utf-8") as f:
+                data = json.load(f)
+                for r in (data if isinstance(data, list)
+                          else data.get("results", [])):
+                    if r.get("name") == name and r.get("mode") == "run":
+                        return {"result": r["status"], "when": stamp,
+                                "reason": r.get("reason", ""),
+                                "dir": os.path.join(OUT, stamp)}
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def cmd_new(a):
+    d = os.path.join(SCEN, a.name)
+    if os.path.exists(d):
+        raise SystemExit("%s exists" % d)
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", a.name):
+        raise SystemExit("name: letters, digits, _ and - only")
+    save = a.save
+    if a.current:
+        save = a.name
+        cmd_save_import(argparse.Namespace(name=a.name, dir=None))
+    os.makedirs(d)
+    settings = a.settings or ("own" if a.type == "bug" else "pinned")
+    case = {"type": a.type, "title": a.title or a.name, "area": a.area or "",
+            "chapter": a.chapter or "", "severity": a.severity or "",
+            "expected": a.expected or "", "actual": a.actual or "",
+            "status": "open" if a.type == "bug" else "fixed",
+            "created": datetime.date.today().isoformat()}
+    write_case_json(d, {"description": a.title or a.name, "save": save,
+                        "timeout": 600, "settings": settings, "case": case,
+                        "waits": {}, "marks": {}})
+    with open(os.path.join(d, "notes.md"), "w", encoding="utf-8") as f:
+        f.write(a.notes or "Steps:\n1. \n")
+    print("case %s created in %s (settings: %s, save: %s)"
+          % (a.name, d, settings, save))
+    return 0
+
+
+def cmd_export(a):
+    s = load_scenario(a.name)
+    c = s["case"]
+    rec = os.path.join(s["dir"], "recorded")
+    os.makedirs(rec, exist_ok=True)
+    notes = ""
+    try:
+        with open(os.path.join(s["dir"], "notes.md"), encoding="utf-8") as f:
+            notes = f.read().strip()
+    except OSError:
+        pass
+    sysinfo = None
+    sj = os.path.join(rec, "system.json")
+    try:
+        with open(sj, encoding="utf-8") as f:
+            sysinfo = json.load(f)
+    except (OSError, ValueError):
+        sysinfo = capture_system()
+    last = case_status(a.name)
+    log = None
+    if last:
+        cand = os.path.join(last["dir"], a.name, "run.err")
+        log = cand if os.path.exists(cand) else None
+    log = log or os.path.join(rec, "record.log")
+    summary = ""
+    if os.path.exists(log):
+        try:
+            summary = subprocess.run(
+                [sys.executable, os.path.join(ROOT, "tools", "playlog.py"),
+                 log], capture_output=True, text=True, timeout=60
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    cfg_ini = os.path.join(s["dir"], "settings.ini")
+    L = ["# %s" % (c.get("title") or a.name), "",
+         "- Type: %s, status: %s" % (c.get("type", "?"), c.get("status", "?")),
+         "- Area: %s, chapter: %s, severity: %s" % (
+             c.get("area") or "-", c.get("chapter") or "-",
+             c.get("severity") or "-"),
+         "- Case: `tests/scenarios/%s` (replays with %s settings)"
+         % (a.name, s["settings"]), "",
+         "## Steps", "", notes or "(none written)", "",
+         "## Expected", "", c.get("expected") or "-", "",
+         "## Actual", "", c.get("actual") or "-", "",
+         "## System", ""]
+    L += ["- " + x for x in system_lines(sysinfo, sysinfo.get("adapter"))]
+    L += ["", "## Settings", ""]
+    if os.path.exists(cfg_ini):
+        with open(cfg_ini, encoding="utf-8", errors="replace") as f:
+            L += ["```ini", f.read().strip(), "```"]
+    else:
+        L.append("Pinned test settings (`tests/scenarios/scenario.ini`).")
+    L += ["", "## Last replay", ""]
+    if last:
+        L.append("%s on %s%s" % (last["result"].upper(), last["when"],
+                                 ": " + last["reason"] if last["reason"]
+                                 else ""))
+        L.append("Report: %s" % os.path.join(last["dir"], "report.html"))
+    else:
+        L.append("never replayed")
+    marks = sorted(os.listdir(os.path.join(s["dir"], "ref"))) \
+        if os.path.isdir(os.path.join(s["dir"], "ref")) else []
+    L += ["", "Reference screens: %s" % (", ".join(marks) or "none"),
+          "(drag them from `tests/scenarios/%s/ref` into the issue)" % a.name]
+    if summary:
+        L += ["", "## Log summary", "", "```", summary, "```"]
+    path = os.path.join(rec, "report.md")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(L) + "\n")
+    print("report: " + path)
+    return 0
+
+
 def cmd_list(a):
+    rows = []
     for n in scenario_names():
         s = load_scenario(n)
         refs = os.path.join(s["dir"], "ref")
         nref = len(os.listdir(refs)) if os.path.isdir(refs) else 0
-        print("%-24s save=%-16s refs=%d  %s" % (n, s["save"], nref,
-                                                s.get("description", "")))
+        last = case_status(n)
+        c = s["case"]
+        rows.append({"name": n, "type": c.get("type", "regression"),
+                     "status": c.get("status", "fixed"),
+                     "title": c.get("title") or s.get("description", ""),
+                     "area": c.get("area", ""), "settings": s["settings"],
+                     "save": s["save"], "refs": nref,
+                     "last_result": last["result"] if last else None,
+                     "last_run": last["when"] if last else None,
+                     "case": c})
+    if a.json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    for r in rows:
+        print("%-24s %-10s %-6s %-6s save=%-16s refs=%d  %s" % (
+            r["name"], r["type"], r["status"], r["last_result"] or "-",
+            r["save"], r["refs"], r["title"]))
     return 0
 
 
@@ -916,6 +1113,8 @@ def main():
                    help="sync waits on their existing references")
     b.add_argument("--video", action="store_true")
     b.add_argument("--keep", action="store_true")
+    b.add_argument("--keep-open", action="store_true",
+                   help="do not flip an open bug case to fixed")
     b.set_defaults(fn=cmd_bless)
     c = sp.add_parser("record")
     c.add_argument("name")
@@ -932,7 +1131,29 @@ def main():
     i.add_argument("name")
     i.add_argument("dir", nargs="?")
     i.set_defaults(fn=cmd_save_import)
-    sp.add_parser("list").set_defaults(fn=cmd_list)
+    l = sp.add_parser("list")
+    l.add_argument("--json", action="store_true")
+    l.set_defaults(fn=cmd_list)
+    n = sp.add_parser("new", help="create a case folder")
+    n.add_argument("name")
+    n.add_argument("--type", choices=("bug", "regression", "area", "system"),
+                   default="bug")
+    n.add_argument("--title")
+    n.add_argument("--area")
+    n.add_argument("--chapter")
+    n.add_argument("--severity")
+    n.add_argument("--expected")
+    n.add_argument("--actual")
+    n.add_argument("--notes")
+    n.add_argument("--settings", choices=("own", "pinned"))
+    g = n.add_mutually_exclusive_group(required=True)
+    g.add_argument("--save", help="a folder in tests/saves")
+    g.add_argument("--current", action="store_true",
+                   help="import your current saves as tests/saves/<name>")
+    n.set_defaults(fn=cmd_new)
+    x = sp.add_parser("export", help="write recorded/report.md for NAME")
+    x.add_argument("name")
+    x.set_defaults(fn=cmd_export)
     a = p.parse_args()
     return a.fn(a)
 

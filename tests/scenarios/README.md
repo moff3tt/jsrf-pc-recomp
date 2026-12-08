@@ -83,3 +83,20 @@ The tile limit catches a small wrong area that the whole-screen mean would
 average away. For example, with face culling off (`RECOMP_GPU_CULL=0`, the
 old dark-skaters bug), the 99th Street map's worst tile went from 0.000 to
 0.38. Lower quality settings (`RECOMP_GPU_SCALE=1`, AA off) still pass.
+
+## Cases (Test Desk)
+
+A scenario can carry a `"case"` block (type bug/regression/area/system, title,
+area, chapter, severity, expected, actual, status open/fixed, created) and
+`"settings": "own"|"pinned"`. Own-settings cases replay with `settings.ini`, a
+copy of your `jsrf.ini` made at record time; keyboard/mouse are forced off and
+the display windowed on replay. `notes.md` holds the steps.
+
+    python tools/scenario.py new NAME --type bug --title "..." (--current | --save SAVE)
+    python tools/scenario.py record NAME      # F8 checkpoint, F7 mark, F12 bug moment
+    python tools/scenario.py run NAME         # failed case reruns once; pass = FLAKY
+    python tools/scenario.py bless NAME       # new refs; an open bug becomes fixed
+    python tools/scenario.py export NAME      # recorded/report.md, GitHub-ready
+    python tools/scenario.py list --json
+
+`recorded/` (system.json, record.log, F12 shots) is gitignored.

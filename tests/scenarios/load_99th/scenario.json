@@ -42,10 +42,11 @@
   },
   "case": {
     "type": "regression",
-    "title": "Load chapter 2 save, skate 99th Street, talk, map",
-    "area": "99th Street",
+    "title": "Boot, load the chapter 2 save, skate into the exit talk",
+    "area": "boot/load",
+    "chapter": "2",
     "status": "fixed",
-    "created": "2026-12-06"
+    "created": "2026-12-04"
   },
   "settings": "pinned"
 }
