@@ -1,6 +1,7 @@
 // JSRF Launcher.exe: opens launcher.ps1 (beside this exe) with no console.
 // Build: C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo
-//        /target:winexe /out:"JSRF Launcher.exe" launcher_stub.cs
+//        /target:winexe /win32icon:launcher.ico /out:"JSRF Launcher.exe" launcher_stub.cs
+// Or just run tools/make_icon.ps1, which also regenerates launcher.ico.
 using System;
 using System.Diagnostics;
 using System.IO;
