@@ -70,7 +70,7 @@ function Load-Cases {
     $list.Items.Clear()
     try { $script:cases = @(Run-Json 'list --json' | ConvertFrom-Json) } catch { $script:cases = @() }
     foreach ($c in $script:cases) {
-        $res = $(if ($c.last_result) { $c.last_result.ToUpper() } else { 'never run' })
+        $lr = [string]$c.last_result; $res = $(if ($lr) { $lr.ToUpper() } else { "never run" })
         $it = New-Object Windows.Forms.ListViewItem($c.name)
         $it.SubItems.Add([string]$c.type) | Out-Null
         $it.SubItems.Add([string]$c.status) | Out-Null
@@ -184,7 +184,12 @@ function Add-Btn($text, $w, $click, $busyLocked) {
     $b.Text = $text; $b.Size = New-Object Drawing.Size($w, 30); $b.Location = New-Object Drawing.Point($script:bx, 650)
     $b.FlatStyle = 'Flat'; $b.BackColor = $panel; $b.ForeColor = $fg; $b.FlatAppearance.BorderColor = $lime
     $b.Anchor = 'Bottom,Left'
-    $b.Add_Click($click)
+    $b.Add_Click({
+        try { & $click } catch {
+            $logBox.AppendText("ERROR in button: $($_.Exception.Message)`r`n$($_.InvocationInfo.PositionMessage)`r`n")
+            Set-Busy $false
+        }
+    }.GetNewClosure())
     $form.Controls.Add($b); $script:bx += $w + 6
     if ($busyLocked) { $script:actionButtons += $b }
     return $b
@@ -297,4 +302,13 @@ $form.Add_FormClosing({
 
 Clear-Form
 Load-Cases
+if ($env:DESK_TEST) {   # self-test: click each button in turn, then close
+    $t2 = New-Object Windows.Forms.Timer; $t2.Interval = 1500
+    $script:ti = 0
+    $t2.Add_Tick({
+        $bs = @($form.Controls | Where-Object { ($_ -is [Windows.Forms.Button]) -and $_.Text -in @("New","Save case") })
+        if ($script:ti -lt $bs.Count) { $bs[$script:ti].PerformClick(); $script:ti++ } else { $form.Close() }
+    })
+    $t2.Start()
+}
 [Windows.Forms.Application]::Run($form)
