@@ -143,3 +143,19 @@ Decoder not yet checked against the game or the OST; phase 3 (aligner on sweet v
 | title | 3:40.65 | 9730496 | none | none | 32768 | -11.3 |
 | victory | 2:56.21 | 7770728 | 47.58 | 176.21 | 32768 | -11.8 |
 | whatbout | 4:05.06 | 10806963 | 3.27 | 245.06 | 32768 | -11.0 |
+
+## Alignment findings (phase 3, tools/music_align.py)
+
+Game ADX against the 2002 OST FLACs (sweet/17, pathetic/05, grace/18, thats/16):
+
+- Same music (log-spectrogram correlation 0.97-0.98), but not the same waveform:
+  sample correlation is only 0.5-0.85 even in the best window, residual ~0.8. The game's
+  masters are a separate encode, with a slow time drift against the OST (sweet: the
+  offset moves +6 samples per 10 s, 13 ppm) and +3-4 dB more above 10 kHz (ADPCM noise).
+- Constant offset of about -56 000 to -57 500 samples (1.27-1.30 s): the game files start
+  that much earlier than the album track's start (so the pack track needs ~1.3 s of lead).
+- Lengths are not equal after all (sweet game 200.35 s, album 200.19 s; pathetic 223.68/225.75;
+  grace 226.23/228.95; thats 212.32/213.53).
+- Consequence: the edit list needs a linear time warp (offset + ppm drift) per segment, and the
+  aligner must use windowed cross-correlation, not a global offset. Replacement is by
+  position, so sub-millisecond phase differences do not matter in the pack.
