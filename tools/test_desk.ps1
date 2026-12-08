@@ -277,6 +277,21 @@ $bRep = Add-Btn 'Open report' 100 {
 $bFold = Add-Btn 'Open folder' 95 {
     $n = Selected-Case; if ($n) { Start-Process explorer.exe (Join-Path $casesDir $n) }
 } $false
+$bDel = Add-Btn 'Delete' 65 {
+    $n = Selected-Case; if (-not $n) { return }
+    $c = $script:cases | Where-Object { $_.name -eq $n } | Select-Object -First 1
+    # The save snapshot goes too when it was made for this case ("my current saves").
+    $save = $(if ($c -and $c.save -eq $n) { Join-Path $savesDir $n } else { $null })
+    $msg = "Delete case '$n'? This removes tests\scenarios\$n"
+    if ($save -and (Test-Path $save)) { $msg += " and its save snapshot tests\saves\$n" }
+    $msg += '. Run reports in tests\out are kept.'
+    $r = [Windows.Forms.MessageBox]::Show($msg, 'Test Desk', 'YesNo', 'Warning')
+    if ($r -ne 'Yes') { return }
+    Remove-Item -Recurse -Force (Join-Path $casesDir $n)
+    if ($save -and (Test-Path $save)) { Remove-Item -Recurse -Force $save }
+    $logBox.AppendText("deleted $n`r`n")
+    Clear-Form; Load-Cases
+} $true
 $bExp = Add-Btn 'Export bug report' 130 {
     $n = Selected-Case; if (-not $n) { return }
     Start-Action "export $n" "export $n" {
