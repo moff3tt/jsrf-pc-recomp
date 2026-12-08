@@ -257,6 +257,11 @@ $bRun = Add-Btn 'Run' 60 {
     Start-Action "run $n" "run $n" { Load-Cases }
 } $true
 $bAll = Add-Btn 'Run all' 75 { Start-Action 'run' 'run all' { Load-Cases } } $true
+$bCal = Add-Btn 'Calibrate' 80 {
+    $n = Selected-Case; if (-not $n) { return }
+    $r = [Windows.Forms.MessageBox]::Show("Calibrate '$n'? It replays the case 3 times and sets each mark's limits from the noise between the runs (animated effects such as boost flames). Do not touch the game while it runs.", 'Test Desk', 'YesNo')
+    if ($r -eq 'Yes') { Start-Action "calibrate $n --runs 3" "calibrate $n (3 replays)" { Load-Cases } }
+} $true
 $bBless = Add-Btn 'Bless' 65 {
     $n = Selected-Case; if (-not $n) { return }
     $r = [Windows.Forms.MessageBox]::Show("Bless '$n'? This replaces its reference screens with the latest run and marks an open bug fixed.", 'Test Desk', 'YesNo', 'Warning')
