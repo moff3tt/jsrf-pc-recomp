@@ -11,3 +11,7 @@ Run from the project root (they read `game/default.xbe` and `src/recomp/gen/reco
   bytes from the function containing each address.
 - `callers.py <hexaddr>...` - direct call/jmp sites and raw pointer references to
   the given guest addresses.
+- `history.py [--open]` - writes `tests/out/history.html` from every
+  `tests/out/*/results.json`: pass/fail grid per case and run, trend charts
+  (worst mark score, min fps, run time), latest commits and GPU. scenario.py
+  refreshes it after each run; the Test Desk has a History button.

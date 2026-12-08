@@ -736,6 +736,11 @@ figcaption{font-size:12px;color:#666}</style></head><body>
     with open(os.path.join(outdir, "results.json"), "w") as f:
         json.dump({"system": capture_system(), "results": results}, f,
                   indent=1, default=str)
+    try:  # keep the history dashboard current
+        import history
+        history.main()
+    except Exception as e:
+        print("history dashboard not updated: %s" % e)
     return path
 
 

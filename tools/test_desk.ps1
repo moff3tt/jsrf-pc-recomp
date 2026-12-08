@@ -279,6 +279,12 @@ $bRep = Add-Btn 'Open report' 100 {
         else { $logBox.AppendText("no report yet`r`n") }
     }
 } $false
+$bHist = Add-Btn 'History' 70 {
+    $py = (Get-Command python -ErrorAction SilentlyContinue).Source
+    if ($py) { & $py (Join-Path $root 'tools\history.py') | Out-Null }
+    $p = Join-Path $outDir 'history.html'
+    if (Test-Path $p) { Start-Process $p } else { $logBox.AppendText("no history yet`r`n") }
+} $false
 $bFold = Add-Btn 'Open folder' 95 {
     $n = Selected-Case; if ($n) { Start-Process explorer.exe (Join-Path $casesDir $n) }
 } $false
