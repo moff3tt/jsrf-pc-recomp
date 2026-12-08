@@ -100,3 +100,10 @@ the display windowed on replay. `notes.md` holds the steps.
     python tools/scenario.py list --json
 
 `recorded/` (system.json, record.log, F12 shots) is gitignored.
+
+## Test Desk
+
+`JSRF Test Desk.cmd` opens a window over these commands (`tools/test_desk.ps1`):
+case list, case form, and buttons for New, Save case, Record, Run, Run all,
+Bless (asks first), Open report/folder and Export bug report (copied to the
+clipboard). Each action runs `tools/scenario.py` in the background.
