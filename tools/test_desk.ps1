@@ -20,6 +20,21 @@ $yellow = [Drawing.Color]::FromArgb(240, 200, 60)
 $font  = New-Object Drawing.Font('Segoe UI', 9.5)
 $mono  = New-Object Drawing.Font('Consolas', 9)
 
+# Output pump in C#: a PowerShell scriptblock cannot be an event handler on a thread-pool
+# thread (it kills the process), so the handler is compiled code that fills the queue.
+Add-Type -TypeDefinition @'
+using System.Collections.Concurrent;
+using System.Diagnostics;
+public class DeskPump {
+    ConcurrentQueue<string> q;
+    public DataReceivedEventHandler Handler;
+    public DeskPump(ConcurrentQueue<string> queue) {
+        q = queue;
+        Handler = delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) q.Enqueue(e.Data); };
+    }
+}
+'@
+
 # ---- background process: one action at a time ------------------------------
 $script:queue = New-Object System.Collections.Concurrent.ConcurrentQueue[string]
 $script:proc = $null
@@ -40,8 +55,8 @@ function Start-Action($argList, $label, $done) {
     $p = New-Object Diagnostics.Process
     $p.StartInfo = $psi
     $q = $script:queue
-    $h = [Diagnostics.DataReceivedEventHandler]{ param($s, $e) if ($null -ne $e.Data) { $q.Enqueue($e.Data) } }
-    $p.add_OutputDataReceived($h); $p.add_ErrorDataReceived($h)
+    $h = New-Object DeskPump($q)
+    $p.add_OutputDataReceived($h.Handler); $p.add_ErrorDataReceived($h.Handler)
     try { $p.Start() | Out-Null } catch { $logBox.AppendText("cannot start python: $_`r`n"); return }
     $p.BeginOutputReadLine(); $p.BeginErrorReadLine()
     $script:proc = $p; $script:onDone = $done
