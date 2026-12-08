@@ -78,6 +78,7 @@ MARK_DEFAULTS = {"threshold": 0.02, "tile": 0.12}
 
 RE_MOVIE = re.compile(r"PAD-MOVIE: (wait|mark|end) (\S*) ?frame (\d+)")
 RE_SHOT = re.compile(r"\[GPU-D3D11\] screenshot (.+?) \(\d+x\d+\)")
+RE_ADAPTER = re.compile(r"\[GPU-D3D11\] adapter: (.+)")
 RE_FPS = re.compile(r"^\[GPU\] ([\d.]+) fps \((\d+) flips\)")
 RE_PROBLEM = re.compile(r"FATAL|out of memory|stack overflow"
                         r"|unhandled exception|access violation"
@@ -121,6 +122,104 @@ def save_small(im, path, size=REF_SIZE):
     im.resize(size, Image.BOX).save(path)
 
 
+# ---- system capture -----------------------------------------------------
+
+_system = None
+
+
+def _git(path, *args):
+    try:
+        return subprocess.run(["git", "-C", path] + list(args),
+                              capture_output=True, text=True,
+                              timeout=20).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _commit(path):
+    if not path or not os.path.isdir(path):
+        return None
+    rev = _git(path, "rev-parse", "--short", "HEAD")
+    if not rev:
+        return None
+    return {"commit": rev, "dirty": bool(_git(path, "status", "--porcelain",
+                                               "--untracked-files=no"))}
+
+
+def _toolkit_dir():
+    try:
+        with open(os.path.join(ROOT, "build", "CMakeCache.txt"),
+                  encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("XBOXRECOMP_DIR"):
+                    return os.path.normpath(line.split("=", 1)[1].strip())
+    except OSError:
+        pass
+    return None
+
+
+def capture_system():
+    """The machine and builds a run happened on (cached per process)."""
+    global _system
+    if _system is not None:
+        return _system
+    ps = ("$o=[ordered]@{};"
+          "$os=Get-CimInstance Win32_OperatingSystem;"
+          "$o.os=$os.Caption+' build '+$os.BuildNumber;"
+          "$o.cpu=(Get-CimInstance Win32_Processor|select -First 1).Name.Trim();"
+          "$o.ram_gb=[math]::Round($os.TotalVisibleMemorySize/1MB,1);"
+          "$o.gpus=@(Get-CimInstance Win32_VideoController|%{[ordered]@{"
+          "name=$_.Name;driver=$_.DriverVersion;"
+          "vram_mb=[math]::Round($_.AdapterRAM/1MB)}});"
+          "$o.display=(@(Get-CimInstance Win32_VideoController|"
+          "?{$_.CurrentHorizontalResolution}|select -First 1|%{"
+          "'{0}x{1} @ {2} Hz' -f $_.CurrentHorizontalResolution,"
+          "$_.CurrentVerticalResolution,$_.CurrentRefreshRate}))[0];"
+          "$o|ConvertTo-Json -Depth 4 -Compress")
+    sysinfo = {}
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                             capture_output=True, text=True,
+                             timeout=60).stdout
+        sysinfo = json.loads(out)
+        if isinstance(sysinfo.get("gpus"), dict):
+            sysinfo["gpus"] = [sysinfo["gpus"]]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        sysinfo = {"error": "system query failed"}
+    sysinfo["jsrf"] = _commit(ROOT)
+    tk = _toolkit_dir()
+    sysinfo["toolkit"] = _commit(tk)
+    try:
+        sysinfo["exe_built"] = datetime.datetime.fromtimestamp(
+            os.path.getmtime(EXE)).strftime("%Y-%m-%d %H:%M")
+    except OSError:
+        sysinfo["exe_built"] = None
+    _system = sysinfo
+    return _system
+
+
+def system_lines(sysinfo, adapter=None):
+    """The system as short text lines (report box, bug report)."""
+    def c(x):
+        return "%s%s" % (x["commit"], "+dirty" if x["dirty"] else "") if x else "?"
+    lines = ["OS: %s" % sysinfo.get("os", "?"),
+             "CPU: %s, RAM %s GB" % (sysinfo.get("cpu", "?"),
+                                     sysinfo.get("ram_gb", "?"))]
+    for g in sysinfo.get("gpus") or []:
+        if not g.get("vram_mb"):
+            continue                    # virtual and USB display adapters
+        lines.append("GPU: %s, driver %s, %s MB" % (g.get("name"),
+                                                    g.get("driver"),
+                                                    g.get("vram_mb")))
+    if adapter:
+        lines.append("Game used: %s" % adapter)
+    lines.append("Display: %s" % sysinfo.get("display", "?"))
+    lines.append("Build: jsrf %s, toolkit %s, exe built %s" % (
+        c(sysinfo.get("jsrf")), c(sysinfo.get("toolkit")),
+        sysinfo.get("exe_built")))
+    return lines
+
+
 # ---- scenarios ----------------------------------------------------------
 
 def scenario_names():
@@ -142,7 +241,18 @@ def load_scenario(name):
     s.setdefault("env", {})
     s.setdefault("waits", {})
     s.setdefault("marks", {})
+    s.setdefault("settings", "pinned")
+    s.setdefault("case", {})
     return s
+
+
+def settings_path(s):
+    """The ini a scenario runs with: the pinned one, or the case's own copy
+    of the player's jsrf.ini made at record time."""
+    own = os.path.join(s["dir"], "settings.ini")
+    if s.get("settings") == "own" and os.path.exists(own):
+        return own
+    return CONFIG
 
 
 def wait_opts(s, name):
@@ -167,7 +277,7 @@ class Run:
     """The game, started from a scenario's save, and the log it writes."""
 
     def __init__(self, s, outdir, mode, video=False, live=None,
-                 record_to=None, extra_env=None):
+                 record_to=None, extra_env=None, play=False):
         self.s = s
         self.out = outdir
         self.mode = mode                  # run, bless or record
@@ -193,7 +303,8 @@ class Run:
         env = dict(os.environ)
         for k in [k for k in env if k.startswith("RECOMP_PAD_")]:
             del env[k]
-        env["RECOMP_CONFIG"] = CONFIG
+        self.config = settings_path(s)
+        env["RECOMP_CONFIG"] = self.config
         env["RECOMP_SAVE_DIR"] = self.savedir
         env["RECOMP_GPU_SHOT"] = self.trigger
         env["RECOMP_HANG_DUMP"] = "20"
@@ -204,11 +315,27 @@ class Run:
             env["RECOMP_PAD_SYNC"] = self.syncdir
         if live:
             env["RECOMP_PAD_LIVE"] = live
+        if self.config != CONFIG and not play:
+            # The player's settings, minus whatever would disturb a replay.
+            env["RECOMP_KEYBOARD"] = "0"
+            env["RECOMP_MKB"] = "0"
+            if not s["case"].get("keep_display"):
+                env["RECOMP_DISPLAY_MODE"] = "windowed"
+        env["RECOMP_SCREENSHOT_DIR"] = os.path.join(outdir, "f12")
         for k, v in s["env"].items():
             env[k] = str(v)
         for kv in extra_env or []:
             k, _, v = kv.partition("=")
             env[k] = v
+        self.env_used = {k: v for k, v in env.items()
+                         if k.startswith("RECOMP_")}
+        try:
+            shutil.copy(self.config, os.path.join(outdir, "settings.ini"))
+        except OSError:
+            pass
+        with open(os.path.join(outdir, "env.json"), "w") as f:
+            json.dump(self.env_used, f, indent=1)
+        self.adapter = None
         self.log = open(self.log_path, "wb")
         self.t0 = time.time()
         self.proc = subprocess.Popen([EXE], cwd=ROOT, env=env,
@@ -272,6 +399,9 @@ class Run:
 
     def scan(self, line):
         """Log checks common to every line."""
+        m = RE_ADAPTER.search(line)
+        if m and not self.adapter:
+            self.adapter = m.group(1).strip()
         m = RE_FPS.search(line)
         if m:
             self.fps.append((round(self.elapsed(), 1), float(m.group(1))))
@@ -399,6 +529,7 @@ def drive(run, s, mode):
         time.sleep(0.05)
 
     run.stop()
+    res["adapter"] = run.adapter
     res["seconds"] = round(run.elapsed(), 1)
     res["fps"] = run.fps
     res["problems"] = run.problems
@@ -502,8 +633,11 @@ def write_report(outdir, results):
         return html.escape(str(x))
     rows = []
     for r in results:
-        sub = r["name"] + "/"
-        ok = r["status"] == "pass"
+        sub = r.get("dir", r["name"]) + "/"
+        st = r["status"]
+        is_open = r.get("case", {}).get("status") == "open"
+        ok = st in ("pass", "flaky")
+        cls = "ok" if st == "pass" else "flaky" if st == "flaky" else "bad"
         fps = [f for t, f in r.get("fps", [])[1:]]
         fps_s = ("min %.1f / mean %.1f" % (min(fps), sum(fps) / len(fps))
                  if fps else "-")
@@ -534,34 +668,58 @@ def write_report(outdir, results):
                  if r.get("video") else "")
         probs = "<br>".join(esc(p) for p in r.get("problems", [])[:10])
         rows.append(
-            '<section class="%s"><h2>%s %s</h2><p>%s</p>'
+            '<section class="%s"><h2>%s %s%s</h2><p>%s</p>'
             '<table><tr><th>time</th><td>%s s</td></tr>'
             '<tr><th>fps (10 s windows)</th><td>%s</td></tr>'
             '<tr><th>waits</th><td>%s</td></tr>'
             '<tr><th>log</th><td><a href="%srun.err">run.err</a> %s<br>%s</td>'
-            '</tr></table>%s</section>'
-            % ("ok" if ok else "bad", "PASS" if ok else "FAIL",
-               esc(r["name"]), esc(r["reason"]), r.get("seconds", "-"), fps_s,
-               waits, esc(sub), video, probs, "".join(marks)))
-    n_ok = sum(r["status"] == "pass" for r in results)
+            '</tr><tr><th>settings</th><td><a href="%ssettings.ini">'
+            'settings.ini</a>, <a href="%senv.json">env.json</a>; game used '
+            '%s</td></tr></table>%s</section>'
+            % (cls, st.upper(), esc(r["name"]),
+               " (open bug)" if is_open else "", esc(r["reason"]), r.get("seconds", "-"), fps_s,
+               waits, esc(sub), video, probs, esc(sub), esc(sub),
+               esc(r.get("adapter") or "?"), "".join(marks)))
+    # Open bugs are listed apart and do not count in the total.
+    counted = [r for r in results
+               if r.get("case", {}).get("status") != "open"]
+    n_ok = sum(r["status"] in ("pass", "flaky") for r in counted)
+    n_flaky = sum(r["status"] == "flaky" for r in counted)
+    syslines = "<br>".join(esc(x) for x in system_lines(
+        capture_system(), next((r.get("adapter") for r in results
+                                if r.get("adapter")), None)))
+    rows_by_group = {}
+    for r, row in zip(results, rows):
+        g = ("Open bugs" if r.get("case", {}).get("status") == "open"
+             else (r.get("case", {}).get("type") or "regression").title())
+        rows_by_group.setdefault(g, []).append(row)
+    body = "".join("<h3>%s</h3>%s" % (esc(g), "".join(v))
+                   for g, v in sorted(rows_by_group.items(),
+                                      key=lambda kv: kv[0] == "Open bugs"))
     page = """<!DOCTYPE html><html><head><meta charset="utf-8">
 <title>JSRF scenarios %d/%d</title><style>
 body{font:14px system-ui,sans-serif;margin:24px;background:#fafafa;color:#222}
 section{background:#fff;border-left:6px solid #2a2;padding:8px 16px;
-margin:12px 0}section.bad{border-color:#c22}
+margin:12px 0}section.bad{border-color:#c22}section.flaky{border-color:#d9a400}
+.sys{background:#fff;padding:8px 16px;margin:12px 0;font-size:13px;
+color:#444;border:1px solid #ddd}
 h2{margin:4px 0;font-size:17px}th{text-align:left;padding-right:12px;
 vertical-align:top;font-weight:600}.mark{margin:8px 0}
 .mark.bad b{color:#c22}.imgs{display:flex;gap:8px}
 figure{margin:0}img{width:320px;image-rendering:auto;border:1px solid #ccc}
 figcaption{font-size:12px;color:#666}</style></head><body>
-<h1>JSRF scenarios: %d of %d passed</h1><p>%s</p>%s</body></html>
-""" % (n_ok, len(results), n_ok, len(results),
-       esc(datetime.datetime.now().strftime("%Y-%m-%d %H:%M")), "".join(rows))
+<h1>JSRF scenarios: %d of %d passed%s</h1><p>%s</p>
+<div class="sys"><b>System</b><br>%s</div>%s</body></html>
+""" % (n_ok, len(counted), n_ok, len(counted),
+       " (%d flaky)" % n_flaky if n_flaky else "",
+       esc(datetime.datetime.now().strftime("%Y-%m-%d %H:%M")), syslines,
+       body)
     path = os.path.join(outdir, "report.html")
     with open(path, "w", encoding="utf-8") as f:
         f.write(page)
     with open(os.path.join(outdir, "results.json"), "w") as f:
-        json.dump(results, f, indent=1, default=str)
+        json.dump({"system": capture_system(), "results": results}, f,
+                  indent=1, default=str)
     return path
 
 
@@ -583,23 +741,41 @@ def cmd_run(a):
     if not names:
         raise SystemExit("no scenarios in tests/scenarios")
     out = stamp_dir()
+    capture_system()
     results = []
     for n in names:
         s = load_scenario(n)
         print("== %s" % n, flush=True)
-        run = Run(s, os.path.join(out, n), "run", video=a.video,
-                  extra_env=a.env)
-        run.keep_waits = True
-        r = drive(run, s, "run")
-        r["video"] = run.make_video()
-        if not a.keep:
-            cleanup(run.out)
+        r = None
+        for attempt in range(a.retry + 1):
+            sub = n if attempt == 0 else "%s-retry%d" % (n, attempt)
+            run = Run(s, os.path.join(out, sub), "run", video=a.video,
+                      extra_env=a.env)
+            run.keep_waits = True
+            first = r
+            r = drive(run, s, "run")
+            r["video"] = run.make_video()
+            r["dir"] = sub
+            if not a.keep:
+                cleanup(run.out)
+            if attempt:
+                r["retried"] = True
+                if r["status"] == "pass":
+                    # Failed once, passed on the retry: unreliable.
+                    r["status"] = "flaky"
+                    r["reason"] = "failed first time: " + first["reason"]
+                else:
+                    r["reason"] = "failed again: " + r["reason"]
+            print("   %s %s (%ss)" % (r["status"].upper(), r["reason"],
+                                       r["seconds"]), flush=True)
+            if r["status"] != "fail" or attempt == a.retry:
+                break
+        r["case"] = s["case"]
         results.append(r)
-        print("   %s %s (%ss)" % (r["status"].upper(), r["reason"],
-                                   r["seconds"]), flush=True)
     rep = write_report(out, results)
     print("report: " + rep)
-    return 0 if all(r["status"] == "pass" for r in results) else 1
+    return 1 if any(r["status"] == "fail" and r["case"].get("status") != "open"
+                    for r in results) else 0
 
 
 def cmd_bless(a):
@@ -726,6 +902,9 @@ def main():
     r = sp.add_parser("run")
     r.add_argument("names", nargs="*")
     r.add_argument("--video", action="store_true")
+    r.add_argument("--retry", type=int, default=1,
+                   help="rerun a failed case up to N times; a pass on the "
+                        "retry is FLAKY (default 1)")
     r.add_argument("--keep", action="store_true",
                    help="keep the run's save copy and screenshots")
     r.add_argument("--env", action="append", metavar="VAR=VALUE",

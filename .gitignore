@@ -95,3 +95,6 @@ dist/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Test Desk cases: recorded runs hold game-derived shots and your hardware
+tests/scenarios/*/recorded/
