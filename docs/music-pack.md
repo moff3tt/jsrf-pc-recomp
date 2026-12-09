@@ -212,3 +212,11 @@ koto, mic) plus the full whatbout. Not on it:
 - answer, scrappy: Latch Brothers remixes, never released (Bran Van 3000 "The Answer" / BS 2000 "The Scrappy"
   originals exist but are different mixes) -> stay game-only.
 The Latch Brothers' Discogs page lists no other release of these. 2012 "Sega Original Tracks" omits Richard Jacques' songs.
+
+## Decoder check (12-08): tools/adxdec.exe vs the game's own output
+Recorded 60 s of the boot/front end with `RECOMP_AUDIO_WAV` (48 kHz device rate) and aligned it against
+decoded BGM files. The music playing was `bounce.adx` (rec 40 s = adx 4.6 s; found by a decimated search of all 55 files).
+- 0.5 s windows match the offline decode with residual 0.06-0.23 (the rest = 44.1->48 kHz resampler and SFX);
+  gain recording/decode a constant ~0.31 (the game's volume), so the decoder is sample-faithful.
+- The shift drifts ~-1.7 samples/s (~-39 ppm) = host clock vs 44.1 kHz stream; irrelevant for a hook keyed on the stream's own sample position.
+- 8 s windows score worse only because of that drift. Use windows <= 1 s when comparing recordings.
