@@ -16,6 +16,7 @@ PAIRS = {
     "birthday": S + "05 Birthday Cake.flac", "latchula": S + "07 Count Latchula.flac",
     "aisle10": S + "08 Aisle 10.flac", "koto": S + "09 Koto Stomp.flac",
     "mic": S + "10 Rockin' the Mic (The Latch Brothers Remix).flac",
+    "victory": S + "02 Ill Victory Beat.flac", "bounce": S + "06 Latch Brother Bounce.flac",
     "whatbout": S + "11 What About the Future.flac",
     "intent": "1998 - Intendo/02 Statement of Intent.flac",
     "answer": "The Answer (The Latch Brothers Remix).flac",

@@ -118,6 +118,40 @@
    }
   ]
  },
+ "victory": {
+  "rate": 44100,
+  "adx_samples": 7770728,
+  "src_samples": 9481500,
+  "coverage": 0.993,
+  "segments": [
+   {
+    "adx_start": 54523,
+    "adx_end": 7770728,
+    "src_start": 0,
+    "src_end": 7716205,
+    "ppm": 0.0,
+    "gain_src_per_adx": 0.977,
+    "resid": 0.193
+   }
+  ]
+ },
+ "bounce": {
+  "rate": 44100,
+  "adx_samples": 11429312,
+  "src_samples": 12096336,
+  "coverage": 1.0,
+  "segments": [
+   {
+    "adx_start": 0,
+    "adx_end": 11429312,
+    "src_start": 167052,
+    "src_end": 11596364,
+    "ppm": 0.0,
+    "gain_src_per_adx": 0.9715,
+    "resid": 0.206
+   }
+  ]
+ },
  "whatbout": {
   "rate": 44100,
   "adx_samples": 10806963,
