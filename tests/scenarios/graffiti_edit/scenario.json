@@ -11,8 +11,9 @@
     "severity": "High",
     "expected": "Garage > Roboy > graffiti > Edit opens the graffiti editor",
     "actual": "screen goes fully black; log: [ICALL] Failed to resolve VA 0x0012F220 right after PsCreateSystemThreadEx #6 (routine 0x00147EBB, ctx1 0x0012F220): the editor thread function is not recompiled",
-    "status": "open",
-    "created": "2026-12-09"
+    "status": "fixed",
+    "created": "2026-12-09",
+    "fixed": "2026-12-09"
   },
   "waits": {},
   "marks": {},
