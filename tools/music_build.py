@@ -86,6 +86,7 @@ def tasks(only):
     for f in ("music_licensed.json", "music_edits.json"):
         for name, v in D(f).items(): T[name] = ("lic", v["segments"], LIC[name])
     T["birthday"] = ("lic", D("music_edits.json")["birthday"]["segments"], LIC["birthday"])
+    for k in ("answer", "scrappy"): T.pop(k, None)   # the collection copies are game rips: nothing to upgrade
     return {k: v for k, v in T.items() if not only or k in only}
 
 

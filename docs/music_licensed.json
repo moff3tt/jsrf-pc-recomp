@@ -219,5 +219,22 @@
     "resid": 0.003
    }
   ]
+ },
+ "g_park": {
+  "rate": 44100,
+  "adx_samples": 10952255,
+  "src_samples": 11375178,
+  "coverage": 1.0,
+  "segments": [
+   {
+    "adx_start": 0,
+    "adx_end": 10952255,
+    "src_start": 338678,
+    "src_end": 11290933,
+    "ppm": 0.0,
+    "gain_src_per_adx": 0.7026,
+    "resid": 0.727
+   }
+  ]
  }
 }

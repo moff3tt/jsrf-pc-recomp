@@ -18,6 +18,7 @@ PAIRS = {
     "mic": S + "10 Rockin' the Mic (The Latch Brothers Remix).flac",
     "victory": S + "02 Ill Victory Beat.flac", "bounce": S + "06 Latch Brother Bounce.flac",
     "whatbout": S + "11 What About the Future.flac",
+    "g_park": "2013 - Jet Set Radio Future SEGA Original Tracks/08 - Humming The Bassline (D.S.Remix).flac",
     "intent": "1998 - Intendo/02 Statement of Intent.flac",
     "answer": "The Answer (The Latch Brothers Remix).flac",
     "scrappy": "The Scrappy (The Latch Brothers Remix).flac",
@@ -26,7 +27,7 @@ PAIRS = {
 def main():
     bgm, root = sys.argv[1], sys.argv[2]
     out = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "music_licensed.json")
-    only = sys.argv[4:]; res = {}
+    only = sys.argv[4:]; res = json.load(open(out)) if only and os.path.exists(out) else {}
     for name, rel in PAIRS.items():
         if only and name not in only: continue
         adx, r = load_adx(os.path.join(bgm, name + ".adx"))
