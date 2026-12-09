@@ -220,3 +220,23 @@ decoded BGM files. The music playing was `bounce.adx` (rec 40 s = adx 4.6 s; fou
   gain recording/decode a constant ~0.31 (the game's volume), so the decoder is sample-faithful.
 - The shift drifts ~-1.7 samples/s (~-39 ppm) = host clock vs 44.1 kHz stream; irrelevant for a hook keyed on the stream's own sample position.
 - 8 s windows score worse only because of that drift. Use windows <= 1 s when comparing recordings.
+
+## Phase 5b/6a: lossless collection + pack builder (12-08)
+Source: archive.org "Jet Set Radio and Jet Set Radio Future Lossless Album Collection (FLAC+LOG+CUE)".
+- Radio Sets FLACs, The Answer/The Scrappy (Latch Bros) FLACs, 2012 JSR bonus-disc title/ending and the
+  2013 disc's Jet Set Groove #4 (= g_over) are rips of the game's own audio (residual 0.003-0.07): no gain.
+- Real masters: JSRF Music Sampler (model, poompoom, birthday, latchula, aisle10, koto, mic, victory, bounce,
+  whatbout), Bis Intendo (intent), 2013 SEGA Original Tracks 08 (g_park = Humming the Bassline D.S. Remix).
+  `tools/music_licensed.py` -> docs/music_licensed.json (one linear segment each, game lead-in 1.2-1.5 s).
+- birthday is cut into 3 pieces in the game: `tools/music_edits.py` (piecewise map) -> docs/music_edits.json, 99%.
+- Open: ending_l/ending_s (partial match to Fly Like a Butterfly), clear/clr_dj1 (weak: Jet Set Groove #3),
+  dj_demo1 (none). Still no source: answer, scrappy, jingles, non-DJ gaps in the sets.
+
+`tools/music_build.py --bgm <BGM> --root <collection>/"Jet Set Radio Future" --out <dir> [names]` renders one
+24-bit 44.1 kHz FLAC per ADX, same sample count as the ADX. Per segment: source resampled along its line
+(offset + ppm, cubic), levelled to the game by smoothed per-frame RMS ratio (matches within ~0.2 dB);
+sets are gated per 4096-sample frame by residual (auto = segment p25 + 0.15), so DJ voice and crossfades
+stay game audio (2048-sample gate fades); overlaps cut at the midpoint; look-ahead limiter at 0.98
+(the game masters are hard-clipped, the album is more dynamic). answer/scrappy skipped.
+Result 12-08: singles/licensed 98-100% replaced, sets 17-78%, set_04 0%; intent needs a 2.5x boost
+(Intendo master is quiet) so the limiter works hard there. Not yet listened to.
