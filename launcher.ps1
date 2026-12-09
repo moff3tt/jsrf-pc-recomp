@@ -151,6 +151,130 @@ function Add-Heading($page, $text) {
 }
 $onoff = @('on', 'off')
 
+# ---- Setup: the player points at their game, the launcher puts it in game\ ----
+. (Join-Path $root 'extract_iso.ps1')   # Expand-XboxIso, Test-JsrfXbe
+$gameDir = Join-Path $root 'game'
+$ps = New-Page 'Setup'
+Add-Heading $ps 'Your game'
+$sNote = New-Object Windows.Forms.Label
+$sNote.Text = "This port needs your own Jet Set Radio Future (USA, Xbox). Choose your disc image (.iso), " +
+    "or a folder of files already extracted from one. The launcher copies the game into the 'game' folder " +
+    "here (about 2.5 GB) and checks it. You only do this once."
+$sNote.Location = New-Object Drawing.Point(14, $ps.NextY); $sNote.Size = New-Object Drawing.Size(548, 64)
+$ps.Controls.Add($sNote); $ps.NextY += 72
+$sStatus = New-Object Windows.Forms.Label
+$sStatus.Location = New-Object Drawing.Point(14, $ps.NextY); $sStatus.Size = New-Object Drawing.Size(548, 44)
+$sStatus.Font = New-Object Drawing.Font('Segoe UI', 10, [Drawing.FontStyle]::Bold)
+$ps.Controls.Add($sStatus); $ps.NextY += 50
+function New-SetupBtn($text, $x) {
+    $b = New-Object Windows.Forms.Button
+    $b.Text = $text; $b.Location = New-Object Drawing.Point($x, $ps.NextY); $b.Size = New-Object Drawing.Size(268, 36)
+    $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderColor = $lime; $ps.Controls.Add($b); return $b
+}
+$bIso = New-SetupBtn 'Choose disc image (.iso)...' 14
+$bDir = New-SetupBtn 'Choose extracted folder...' 294
+$ps.NextY += 48
+$sBar = New-Object Windows.Forms.ProgressBar
+$sBar.Location = New-Object Drawing.Point(14, $ps.NextY); $sBar.Size = New-Object Drawing.Size(548, 18); $sBar.Visible = $false
+$ps.Controls.Add($sBar); $ps.NextY += 24
+$sFile = New-Object Windows.Forms.Label
+$sFile.Location = New-Object Drawing.Point(14, $ps.NextY); $sFile.Size = New-Object Drawing.Size(548, 22); $sFile.ForeColor = [Drawing.Color]::Gray
+$ps.Controls.Add($sFile); $ps.NextY += 30
+
+function Update-GameStatus {
+    switch (Test-JsrfXbe $gameDir) {
+        'ok' { $sStatus.Text = 'Game: ready (Jet Set Radio Future, USA). Press PLAY.'; $sStatus.ForeColor = $lime }
+        'other' { $sStatus.Text = 'Game: found, but not the USA release. It may not run; choose a USA image to replace it.'; $sStatus.ForeColor = $pink }
+        default { $sStatus.Text = 'Game: not set up yet. Choose your disc image or folder below.'; $sStatus.ForeColor = $pink }
+    }
+}
+# Fills game.new from $fill, checks it, then swaps it in for game\. A failed
+# or cancelled setup leaves the old game\ as it was.
+function Install-Game([long]$need, [scriptblock]$fill) {
+    $free = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($root))).AvailableFreeSpace
+    if ($free -lt $need + 100MB) {
+        [void][Windows.Forms.MessageBox]::Show(("Not enough free space: the game needs {0:N1} GB on this drive." -f (($need + 100MB) / 1GB)), 'Setup'); return
+    }
+    $new = Join-Path $root 'game.new'
+    if (Test-Path $new) { Remove-Item -Recurse -Force $new }
+    $form.UseWaitCursor = $true; $tabs.Enabled = $false; $sBar.Value = 0; $sBar.Visible = $true
+    $script:lastPct = -1
+    $progress = {
+        param($d, $t, $name)
+        $p = [int](1000 * $d / [Math]::Max($t, 1))
+        if ($p -ne $script:lastPct) { $script:lastPct = $p; $sBar.Value = [Math]::Min($p, 1000); $sFile.Text = $name; [Windows.Forms.Application]::DoEvents() }
+    }
+    $sBar.Maximum = 1000
+    try {
+        & $fill $new $progress
+        $check = Test-JsrfXbe $new
+        if ($check -eq 'missing') { throw 'There is no default.xbe in what you chose, so it is not the game.' }
+        if ($check -eq 'other') {
+            $a = [Windows.Forms.MessageBox]::Show("This is not the USA release of Jet Set Radio Future, the only one this port supports. It may not run.`n`nUse it anyway?", 'Setup', 'YesNo')
+            if ($a -ne 'Yes') { throw 'Setup cancelled.' }
+        }
+        # Never delete what the player put in game\ (it may even hold the .iso
+        # just used): anything beyond the release's hint file is moved aside.
+        $kept = ''
+        if (Test-Path $gameDir) {
+            $own = @(Get-ChildItem $gameDir -Force | Where-Object { $_.Name -ne 'PUT GAME FILES HERE.txt' })
+            if ($own.Count) {
+                $old = Join-Path $root 'game.old'; $i = 2
+                while (Test-Path $old) { $old = Join-Path $root "game.old$i"; $i++ }
+                Rename-Item $gameDir (Split-Path -Leaf $old)
+                $kept = " The previous 'game' folder was kept as '$(Split-Path -Leaf $old)'; delete it if you do not need it."
+            } else { Remove-Item -Recurse -Force $gameDir }
+        }
+        Rename-Item $new 'game'
+        $sFile.Text = 'Done.' + $kept
+    } catch {
+        if (Test-Path $new) { Remove-Item -Recurse -Force $new -ErrorAction SilentlyContinue }
+        $sFile.Text = ''
+        [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Setup')
+    } finally {
+        $form.UseWaitCursor = $false; $tabs.Enabled = $true; $sBar.Visible = $false
+        Update-GameStatus
+    }
+}
+$bIso.Add_Click({
+    $d = New-Object Windows.Forms.OpenFileDialog
+    $d.Title = 'Your Jet Set Radio Future (USA) disc image'
+    $d.Filter = 'Xbox disc images (*.iso;*.xiso)|*.iso;*.xiso|All files (*.*)|*.*'
+    if ($d.ShowDialog() -ne 'OK') { return }
+    Install-GameIso $d.FileName
+})
+$bDir.Add_Click({
+    $d = New-Object Windows.Forms.FolderBrowserDialog
+    $d.Description = 'The folder that holds default.xbe (extracted from your disc)'
+    if ($d.ShowDialog() -ne 'OK') { return }
+    Install-GameFolder $d.SelectedPath
+})
+function Install-GameIso([string]$iso) {
+    Install-Game (Get-Item $iso).Length { param($dest, $prog) [void](Expand-XboxIso $iso $dest $prog) }
+}
+function Install-GameFolder([string]$src) {
+    # Accept the folder itself or one level up (e.g. the folder that holds "JSRF\default.xbe").
+    if (-not (Test-Path (Join-Path $src 'default.xbe'))) {
+        $sub = Get-ChildItem $src -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'default.xbe') } | Select-Object -First 1
+        if ($sub) { $src = $sub.FullName }
+    }
+    if ((Resolve-Path $src).Path.TrimEnd('\') -eq $gameDir.TrimEnd('\')) { Update-GameStatus; return }
+    $files = @(Get-ChildItem $src -Recurse -File)
+    $size = [long]0; foreach ($f in $files) { $size += $f.Length }
+    Install-Game $size {
+        param($dest, $prog)
+        $done = [long]0
+        foreach ($f in $files) {
+            $rel = $f.FullName.Substring($src.TrimEnd('\').Length + 1)
+            $to = Join-Path $dest $rel
+            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $to))
+            Copy-Item -LiteralPath $f.FullName -Destination $to
+            $done += $f.Length; & $prog $done $size $rel
+        }
+    }
+}
+Update-GameStatus
+
 # ---- Graphics -------------------------------------------------------------
 $pg = New-Page 'Graphics'
 Add-Label $pg 'Preset'
@@ -358,9 +482,15 @@ $quit.Add_Click({ $form.Close() })
 $play.Add_Click({
     $exe = Find-Exe
     if (-not $exe) { [void][Windows.Forms.MessageBox]::Show('jsrf_recomp.exe was not found beside the launcher.', 'Launcher'); return }
+    if ((Test-JsrfXbe $gameDir) -eq 'missing') {
+        $tabs.SelectedTab = $ps
+        [void][Windows.Forms.MessageBox]::Show('Set up your game first: choose your disc image on the Setup tab.', 'Launcher'); return
+    }
     Save-Settings
     Start-Process -FilePath $exe -WorkingDirectory $root
     $form.Close()
 })
 $form.AcceptButton = $play
+# Open on Setup until the game is there, then on Graphics.
+if ((Test-JsrfXbe $gameDir) -ne 'missing') { $tabs.SelectedTab = $pg }
 [void]$form.ShowDialog()

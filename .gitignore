@@ -80,6 +80,8 @@ ws_*/
 *.err
 *.out
 /game
+/game.new
+/game.old*
 
 # Scenario tests: saves, reference screens and run output are game-derived
 tests/saves/

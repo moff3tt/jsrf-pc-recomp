@@ -35,6 +35,7 @@ STAGE = [
     ("build/Release/jsrf_recomp.exe", "jsrf_recomp.exe"),
     ("JSRF Launcher.exe", "JSRF Launcher.exe"),
     ("launcher.ps1", "launcher.ps1"),
+    ("extract_iso.ps1", "extract_iso.ps1"),
     ("launcher_assets/Jet Set.ttf", "launcher_assets/Jet Set.ttf"),
     ("launcher_assets/Jet Set Italic.ttf", "launcher_assets/Jet Set Italic.ttf"),
     ("launcher_assets/CREDITS.txt", "launcher_assets/CREDITS.txt"),
@@ -47,10 +48,12 @@ STAGE = [
 ]
 
 GAME_HINT = """\
-Copy the files from your own Jet Set Radio Future (USA, Xbox) disc here, so
-that default.xbe sits directly in this folder (game\\default.xbe), next to
-the game's other files and folders. Extract them from your disc image (ISO)
-with a tool such as extract-xiso or xdvdfs.
+The easy way: open "JSRF Launcher.exe", go to the Setup tab and choose your
+Jet Set Radio Future (USA, Xbox) disc image (.iso). The launcher puts the game
+here for you.
+
+By hand: copy the files from your disc here, so that default.xbe sits directly
+in this folder (game\\default.xbe), next to the game's other files and folders.
 """
 
 # Anything matching these in the staged tree stops the release.

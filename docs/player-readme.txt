@@ -19,28 +19,29 @@ WHAT YOU NEED
 -------------
 - Windows 10 or 11, 64-bit
 - A graphics card that supports Direct3D 11 (any card from the last ten years)
-- The Microsoft Visual C++ Redistributable (x64). Most PCs already have it. If
-  the game says VCRUNTIME140.dll is missing, install it from Microsoft:
-  https://aka.ms/vs/17/release/vc_redist.x64.exe
-- Your own Jet Set Radio Future (USA) disc, as a disc image (an .iso file)
+- Your own Jet Set Radio Future (USA) disc, as a disc image (an .iso file), or
+  a folder of the files already extracted from it
+- About 3 GB of free disk space
 - A controller is recommended (any Xbox-style pad); keyboard and mouse work too
+
+Nothing else to install.
 
 
 INSTALL
 -------
 1. Unzip this folder anywhere you can write to (not inside Program Files).
-2. Extract the files from your disc image into the "game" folder, using a
-   tool such as extract-xiso or xdvdfs. When you are done, this file must
-   exist:   game\default.xbe
-   (next to the game's other files and folders, such as Media).
-3. Double-click "JSRF Launcher.exe".
+2. Double-click "JSRF Launcher.exe". Windows may warn that the program is
+   from an unknown publisher, because the build is not signed: click
+   "More info", then "Run anyway".
+3. The launcher opens on its Setup tab. Click "Choose disc image (.iso)" and
+   pick your disc image (or "Choose extracted folder" if you already have
+   the files). It copies the game into the "game" folder (about 10 seconds
+   to a few minutes) and checks that it is the USA release.
+4. When it says "Game: ready", press PLAY.
 
-Windows may warn that the program is from an unknown publisher, because the
-build is not signed. Click "More info", then "Run anyway".
-
-To check you have the right version of the game: the SHA-1 checksum of
-default.xbe is 86ffb4081ffb1a8a5da2e03d3838382ce31d7ae8. Other regions and
-revisions are not supported yet.
+You can delete your .iso afterwards if you like; the launcher no longer needs
+it. Only the USA release is supported; other regions and revisions are not
+yet.
 
 
 PLAYING
