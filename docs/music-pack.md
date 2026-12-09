@@ -67,18 +67,42 @@ album version of the same song will not match.
 Neither ADXB nor the decoder keeps an absolute song position: the ADXT layer loops
 by re-reading the file from the loop start, and decoding just continues.
 
-## Runtime design
+## Runtime (phase 6b, built: src/jsrf_music.c, hooks in src/jsrf_overrides.c)
 
-1. Override `sub_0013AEB0`: if `path` is a BGM file covered by the pack, map its
-   decoder (`[[adxt+4]+8]`) to the pack track; otherwise clear the mapping.
-2. Override `sub_00143A20`: run the original decode, then for a mapped decoder
-   find the sample position from the ADX bytes at dec+0x18 by matching them
-   against the host copy of the ADX file. Try the expected position (last + n),
-   then the loop start, then 0, then a full search (rare, logged). On a match,
-   overwrite the left/right output with the pack's PCM for those samples. No
-   match means the original decode stays.
-3. The pack holds one FLAC per ADX, on the ADX's own timeline (same sample count),
-   so loops, fades, volume and SFX balance stay the game's.
+Switch: `jsrf.ini [audio] music_pack = <folder>` (env `JSRF_MUSIC_PACK`; launcher: Audio tab).
+Empty = off, the default. A relative folder is taken from the exe's.
+
+1. `sub_0013AEB0` (ADXT_StartFname): the generated body, then
+   `jsrf_music_start(adxt, path)`. If `<pack>\<name>.flac` exists, the host copy
+   of the ADX (via the kernel's path translation) is memory-mapped and the FLAC
+   opened (dr_flac, `src/third_party/dr_flac.h`, public domain / MIT-0, dr_libs
+   09e1d68). A stream not in the pack logs `not in the pack` and plays as before.
+2. `sub_00143A20` (decode step): the generated body, then, if it decoded
+   (state 1/2 before), `jsrf_music_decoded(dec, src, blocks, L, R)`. `blocks`
+   (dec +0x10) counts 18-byte blocks of all channels together (stereo: L and R
+   blocks interleaved, so `blocks / 2 * 32` samples per channel).
+3. **Binding by content.** `[[adxt+4]+8]` is NOT the decoder the step runs on
+   (title: 0x277180 vs 0x269A40), so a started stream is bound to the first
+   decoder whose decoded bytes equal the file's first frames.
+4. Position: the decoded bytes are matched against the mapped ADX at the
+   expected offset (where the last step ended), the loop start, the first frame,
+   then a full search (logged as a jump). On a match the planar int16 L/R output
+   is overwritten with the pack's samples (24-bit FLAC, rounded to 16-bit). The
+   FLAC seeks only on a jump. No match: the game's own decode stays
+   (`lost the stream position`; full searches then only every 64 steps).
+5. Log: `[MUSIC] <name>: from the pack`, `at <t> s (loop)` on jumps, and a summary
+   per stream when it is replaced (`N s from the pack, M s left to the game`).
+
+**Tests (12-08):**
+- Tone pack (`title.flac`: a sine whose pitch steps every 0.5 s of the ADX timeline),
+  70-80 s boot with `RECOMP_AUDIO_WAV`: the title music in the recording is all
+  tone from ADX 0 s on, recording time vs ADX time a straight line (slope 1.00000,
+  147 points, residual <= the 0.5 s step). No jumps, no lost position.
+- Real pack, `tools/scenario.py run load_99th`: `g_park` 58.6 s from the pack,
+  0 s left to the game, 0 jumps; `s_set_02a` started from the pack; scenario PASS,
+  no new hitches (60 fps median).
+- Not yet seen: a loop jump in game (title has no loop; the singles loop only
+  after minutes) and a listen by ear.
 
 ## Census (phase 2, tools/adx_census.py)
 

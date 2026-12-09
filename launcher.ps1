@@ -188,6 +188,22 @@ Add-Choice $pd 'HDR' 'display' 'hdr' 'off' $onoff 'Needs Windows HDR switched on
 Add-Choice $pd 'HDR paper white (nits)' 'display' 'hdr_paper_white' '200' @('100', '150', '200', '250', '300') '' -editable | Out-Null
 Add-Choice $pd 'HDR peak (nits, 0 = display)' 'display' 'hdr_peak' '0' @('0', '400', '600', '1000') '' -editable | Out-Null
 
+# ---- Audio ----------------------------------------------------------------
+$pa = New-Page 'Audio'
+$mpacks = @('')
+$mpDir = Join-Path $root 'music_packs'
+if (Test-Path $mpDir) { Get-ChildItem $mpDir -Directory | ForEach-Object { $mpacks += "music_packs\$($_.Name)" } }
+$cMusic = Add-Choice $pa 'Music pack' 'audio' 'music_pack' '' $mpacks 'A folder of FLACs made from your own albums by tools/music_build.py (sweet.flac for sweet.adx). Empty for the original music.' -editable
+$cMusic.Width = 244
+$bMusic = New-Object Windows.Forms.Button
+$bMusic.Text = 'Browse...'; $bMusic.Location = New-Object Drawing.Point(490, ($pa.NextY - 33)); $bMusic.Width = 70
+$bMusic.Add_Click({
+    $d = New-Object Windows.Forms.FolderBrowserDialog
+    $d.Description = 'Folder of the music pack'
+    if ($d.ShowDialog() -eq 'OK') { $cMusic.Text = $d.SelectedPath }
+})
+$pa.Controls.Add($bMusic)
+
 # ---- Controls -------------------------------------------------------------
 $pc = New-Page 'Controls'
 Add-Choice $pc 'Keyboard as controller' 'input' 'keyboard' 'on' $onoff 'Works alongside a pad.' | Out-Null

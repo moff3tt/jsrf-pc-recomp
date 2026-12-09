@@ -501,6 +501,14 @@ static const char k_jsrf_ini[] =
 "hdr_paper_white = 200\n"
 "hdr_peak = 0\n"
 "\n"
+"[audio]\n"
+"; Folder of a music pack (e.g. music_packs\\hq): FLACs named after the\n"
+"; game's music files (sweet.flac for sweet.adx), made from your own albums\n"
+"; by tools/music_build.py. The game still plays its own files and keeps\n"
+"; its loops and volume; the pack only supplies the sound. Empty for the\n"
+"; original music.\n"
+"music_pack =\n"
+"\n"
 "[input]\n"
 "; Keyboard (and mouse buttons) as a controller, alongside a pad: on or off\n"
 "keyboard = on\n"
@@ -614,6 +622,7 @@ static const char *const k_layouts[] = {
 };
 static const RecompConfigKey k_jsrf_keys[] = {
     { "input", "layout", "JSRF_KEY_LAYOUT", RECOMP_CFG_ENUM, 0, 0, k_layouts },
+    { "audio", "music_pack", "JSRF_MUSIC_PACK", RECOMP_CFG_STRING, 0, 0, NULL },
 };
 
 static void apply_key_layout(void)

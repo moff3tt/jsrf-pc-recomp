@@ -51,6 +51,7 @@ set(GAME_SOURCES
     src/recomp_manual.c
     src/jsrf_overrides.c     # hand-written replacements (regen.sh --exclude-manual)
     src/tex_extract.c        # --extract-textures: game files -> texture-pack PNGs
+    src/jsrf_music.c         # [audio] music_pack: HQ music from a player-made pack
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c

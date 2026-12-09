@@ -61,6 +61,7 @@ shader_cache/
 jsrf.ini
 texture_dump/
 texture_packs/
+music_packs/
 texture_extract/
 extract.err
 rawdump/
