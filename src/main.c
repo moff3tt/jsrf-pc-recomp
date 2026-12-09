@@ -39,6 +39,7 @@
 #include <xbox/xboxrecomp.h>
 #include "video/nv2a_d3d11.h"   /* RECOMP_GPU=d3d11: GPU render back end */
 #include "platform/recomp_config.h"   /* jsrf.ini */
+#include "jsrf_version.h"   /* generated: tools/version.cmake */
 
 /* ── Global register state (defined in xbox_memory_layout.c) ── */
 
@@ -696,7 +697,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     load_settings();
     recomp_config_open_log();
 
-    printf("=== Jet Set Radio Future - Static Recompilation ===\n");
+    /* First line of output (jsrf.log): names the build a bug report came from. */
+    printf("=== JSRF PC %s, xboxrecomp %s ===\n", JSRF_VERSION_FULL, JSRF_TOOLKIT_COMMIT);
     printf("Loading XBE...\n");
 
     /* Install VEH handler (first handler in chain) */
@@ -846,6 +848,18 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      * (it presents into that window). */
     nv2a_d3d11_install();
     nv2a_d3d11_set_hang_hook(jsrf_hang_hook);
+
+    /* Title bar: the XBE's name, which the loader set, plus the version.
+     * Before the entry point, which opens the window. */
+    {
+        extern void xbox_FramebufferWindowSetTitle(const uint16_t *, int);
+        static const char t[] = "Jet Set Radio Future " JSRF_VERSION_FULL;
+        uint16_t w[sizeof t];
+        int i;
+        for (i = 0; i < (int)sizeof t; i++)
+            w[i] = (uint16_t)(unsigned char)t[i];
+        xbox_FramebufferWindowSetTitle(w, (int)sizeof t);
+    }
 
     /* Step 7: Call the recompiled entry point */
     printf("\nStarting game...\n");

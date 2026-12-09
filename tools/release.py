@@ -149,6 +149,10 @@ def main():
     if not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
         die("version must look like 0.1.0")
     ver = a.version
+    with open(os.path.join(ROOT, "VERSION")) as f:
+        stamped = f.read().strip()
+    if stamped != ver:
+        die(f"VERSION says {stamped}: set it to {ver} and commit first (the exe, log and launcher show it)")
 
     print("1. repos")
     check_clean(a.allow_dirty)

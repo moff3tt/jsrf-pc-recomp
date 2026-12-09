@@ -68,6 +68,15 @@ $HY = $(if ($art) { 200 } else { 110 })   # header height
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Jet Set Radio Future - Launcher'
+# The game's version (its version resource), so a screenshot of the launcher names the build.
+foreach ($p in @('jsrf_recomp.exe', 'build\Release\jsrf_recomp.exe')) {
+    $full = Join-Path $root $p
+    if (Test-Path $full) {
+        $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($full).ProductVersion
+        if ($v) { $form.Text += " $v" }
+        break
+    }
+}
 $form.ClientSize = New-Object Drawing.Size(620, 640)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'

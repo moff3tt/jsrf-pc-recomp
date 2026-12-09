@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 3.20)
 # next to this folder, or XBOXRECOMP_DIR pointing at it.
 # ============================================================================
 
-project(jsrf_recomp C)
+project(jsrf_recomp C RC)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -52,6 +52,7 @@ set(GAME_SOURCES
     src/jsrf_overrides.c     # hand-written replacements (regen.sh --exclude-manual)
     src/tex_extract.c        # --extract-textures: game files -> texture-pack PNGs
     src/jsrf_music.c         # [audio] music_pack: HQ music from a player-made pack
+    src/jsrf.rc              # version resource (Explorer, launcher title)
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
@@ -68,6 +69,18 @@ add_executable(${PROJECT_NAME} WIN32
     ${RECOMP_GEN_SOURCES}
 )
 
+# Version stamp: VERSION + commit, regenerated on every build (the commit
+# changes without CMake noticing) and rewritten only when it differs.
+set(JSRF_GEN_DIR "${CMAKE_BINARY_DIR}/generated")
+add_custom_target(jsrf_version
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR}
+            -DTOOLKIT=${XBOXRECOMP_DIR} -DOUT=${JSRF_GEN_DIR}/jsrf_version.h
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/version.cmake
+    BYPRODUCTS ${JSRF_GEN_DIR}/jsrf_version.h
+    COMMENT "jsrf_version.h"
+    VERBATIM)
+add_dependencies(${PROJECT_NAME} jsrf_version)
+
 # Link against the xboxrecomp umbrella target (all 6 runtime libraries)
 target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp)
 
@@ -76,6 +89,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp
     ${XBOXRECOMP_DIR}/include
+    ${JSRF_GEN_DIR}
 )
 
 # Windows SDK libraries needed at link time
