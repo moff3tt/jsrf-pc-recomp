@@ -199,3 +199,16 @@ Coverage of each set by album audio (the rest = DJ voice, licensed songs, crossf
   edges; the edit-list builder must trim overlaps.
 - a/b pairs map to the same tracks; their difference (order / DJ lines) is not yet examined.
 - Next: phase 6 runtime hook; first check the decoder against RECOMP_AUDIO_WAV.
+
+## Sources for the 12 licensed songs (JetSetPedia, Sega Retro, VGMdb, Discogs; 12-08)
+The one disc to find is the **Jet Set Radio Future Music Sampler** (US pre-order CD, Wave Master/Grand
+Royal MK-52005, 2002-02-25, 42:13, Discogs release 132516). Its 11 tracks:
+1 Concept of Love (3:42, = OST), 2 Ill Victory Beat, 3 I'm Not a Model (4:18, has the verse the game cuts),
+4 Me Likey the Poom Poom, 5 Birthday Cake (3:18), 6 Latch Brother Bounce, 7 Count Latchula, 8 Aisle 10 (3:45),
+9 Koto Stomp, 10 Rockin' the Mic (Latch Brothers Remix), 11 What About the Future (4:19, vs game 4:05).
+So it covers 9 of the 12 licensed game files (victory, model, poompoom, birthday, bounce, latchula, aisle10,
+koto, mic) plus the full whatbout. Not on it:
+- intent: Bis "Statement of Intent", Grand Royal (P) 1998 (likely the Intendo compilation; remix credit Jason Famous unverified)
+- answer, scrappy: Latch Brothers remixes, never released (Bran Van 3000 "The Answer" / BS 2000 "The Scrappy"
+  originals exist but are different mixes) -> stay game-only.
+The Latch Brothers' Discogs page lists no other release of these. 2012 "Sega Original Tracks" omits Richard Jacques' songs.
