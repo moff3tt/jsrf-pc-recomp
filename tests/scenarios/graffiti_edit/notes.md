@@ -1,0 +1,1 @@
+talk to roboy select graffiti from his menu then graffiti picker or whatever
