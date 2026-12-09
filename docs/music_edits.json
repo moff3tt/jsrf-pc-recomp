@@ -1,0 +1,37 @@
+{
+ "birthday": {
+  "rate": 44100,
+  "adx_samples": 7225226,
+  "src_samples": 8742384,
+  "coverage": 0.992,
+  "segments": [
+   {
+    "adx_start": 66150,
+    "adx_end": 1642725,
+    "src_start": 950352,
+    "src_end": 2526927,
+    "ppm": 0.0,
+    "gain_src_per_adx": 0.9862,
+    "resid": 0.151
+   },
+   {
+    "adx_start": 1642725,
+    "adx_end": 4707675,
+    "src_start": 2632736,
+    "src_end": 5697686,
+    "ppm": 0.0,
+    "gain_src_per_adx": 0.9747,
+    "resid": 0.194
+   },
+   {
+    "adx_start": 4696650,
+    "adx_end": 7221375,
+    "src_start": 5898664,
+    "src_end": 8423389,
+    "ppm": 0.0,
+    "gain_src_per_adx": 0.9539,
+    "resid": 0.24
+   }
+  ]
+ }
+}
