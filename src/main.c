@@ -370,6 +370,11 @@ static const char *const k_jsrf_defaults[] = {
      * 15 kHz) and leaves metallic aliases 15 dB down; the sinc keeps them
      * 80 dB down. faithful puts the linear path back. */
     "RECOMP_APU_RESAMPLER=sinc",
+    /* Leave the reverb send (mixbin 10) out of the stereo mixdown. JSRF's
+     * effects go to bins 6/7 and, at -6 dB, to bin 10 for the I3DL2 reverb;
+     * the GP that would turn bin 10 into reverb is a stub, so mixed dry it
+     * played every effect again, on the left only (1.5x louder there). */
+    "RECOMP_APU_MIXDOWN_SENDS=0",
     /* Reuse freed guest heap. Without it JSRF runs the heap out after
      * "Now Loading" (Beat.dat alloc fails -> JSRF_FATAL.ERR). */
     "RECOMP_HEAP_RECLAIM=1",
