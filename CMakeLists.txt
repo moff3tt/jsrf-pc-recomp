@@ -25,6 +25,11 @@ if(MSVC)
     add_link_options($<$<CONFIG:Release>:/DEBUG> $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
 endif()
 
+# Static C runtime (/MT) for every target, the toolkit's included: the exe
+# then runs on a fresh Windows without the Visual C++ Redistributable.
+# Set before add_subdirectory so the toolkit's libraries match the exe.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # ── xboxrecomp toolkit ──────────────────────────────────────────
 #
 set(XBOXRECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../xboxrecomp" CACHE PATH
