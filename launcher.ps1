@@ -203,6 +203,7 @@ $bMusic.Add_Click({
     if ($d.ShowDialog() -eq 'OK') { $cMusic.Text = $d.SelectedPath }
 })
 $pa.Controls.Add($bMusic)
+Add-Choice $pa 'Sound quality' 'audio' 'quality' 'improved' @('improved', 'faithful') 'improved: high-quality resampling, clean full highs. faithful: the emulator''s plain interpolation (duller highs, faint metallic aliasing).' | Out-Null
 
 # ---- Controls -------------------------------------------------------------
 $pc = New-Page 'Controls'

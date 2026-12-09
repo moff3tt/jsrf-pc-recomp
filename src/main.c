@@ -365,6 +365,11 @@ static const char *const k_jsrf_defaults[] = {
      * with the tick: holes in the music and a timer thread blocked a fifth
      * of the time. */
     "RECOMP_APU_SSL_TICK=0",
+    /* [audio] quality = improved: resample voices with a windowed sinc. The
+     * emulator's linear interpolation dulls the top octave (-3.4 dB at
+     * 15 kHz) and leaves metallic aliases 15 dB down; the sinc keeps them
+     * 80 dB down. faithful puts the linear path back. */
+    "RECOMP_APU_RESAMPLER=sinc",
     /* Reuse freed guest heap. Without it JSRF runs the heap out after
      * "Now Loading" (Beat.dat alloc fails -> JSRF_FATAL.ERR). */
     "RECOMP_HEAP_RECLAIM=1",
@@ -508,6 +513,10 @@ static const char k_jsrf_ini[] =
 "; its loops and volume; the pack only supplies the sound. Empty for the\n"
 "; original music.\n"
 "music_pack =\n"
+"; Sound quality: improved (clean, full highs: high-quality resampling of\n"
+"; every sound) or faithful (the plain interpolation the emulator used\n"
+"; before, with duller highs and faint metallic aliasing).\n"
+"quality = improved\n"
 "\n"
 "[input]\n"
 "; Keyboard (and mouse buttons) as a controller, alongside a pad: on or off\n"
@@ -620,9 +629,13 @@ static const char *const k_layouts[] = {
     "keyboard_mouse=keyboard_mouse", "mouse=keyboard_mouse",
     "keyboard=keyboard", "classic=classic", NULL
 };
+static const char *const k_audio_quality[] = {
+    "improved=sinc", "faithful=linear", NULL
+};
 static const RecompConfigKey k_jsrf_keys[] = {
     { "input", "layout", "JSRF_KEY_LAYOUT", RECOMP_CFG_ENUM, 0, 0, k_layouts },
     { "audio", "music_pack", "JSRF_MUSIC_PACK", RECOMP_CFG_STRING, 0, 0, NULL },
+    { "audio", "quality", "RECOMP_APU_RESAMPLER", RECOMP_CFG_ENUM, 0, 0, k_audio_quality },
 };
 
 static void apply_key_layout(void)
