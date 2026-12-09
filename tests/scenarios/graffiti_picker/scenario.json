@@ -1,0 +1,21 @@
+{
+  "description": "graffiti picker black preview",
+  "save": "graffiti_picker",
+  "timeout": 600,
+  "settings": "own",
+  "case": {
+    "type": "bug",
+    "title": "graffiti picker black preview",
+    "area": "",
+    "chapter": "",
+    "severity": "",
+    "expected": "",
+    "actual": "",
+    "status": "fixed",
+    "created": "2026-12-09",
+    "fixed": "2026-12-09"
+  },
+  "waits": {},
+  "marks": {},
+  "clock": "reads"
+}
