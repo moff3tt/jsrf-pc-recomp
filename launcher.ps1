@@ -204,6 +204,7 @@ $bMusic.Add_Click({
 })
 $pa.Controls.Add($bMusic)
 Add-Choice $pa 'Sound quality' 'audio' 'quality' 'improved' @('improved', 'faithful') 'improved: high-quality resampling, clean full highs. faithful: the emulator''s plain interpolation (duller highs, faint metallic aliasing).' | Out-Null
+Add-Choice $pa 'Reverb' 'audio' 'reverb' 'on' @('on', 'off') 'on: the original''s reverb, heard in the sewer stages (the game turns it off everywhere else). off: no reverb.' | Out-Null
 
 # ---- Controls -------------------------------------------------------------
 $pc = New-Page 'Controls'

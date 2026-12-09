@@ -375,6 +375,11 @@ static const char *const k_jsrf_defaults[] = {
      * the GP that would turn bin 10 into reverb is a stub, so mixed dry it
      * played every effect again, on the left only (1.5x louder there). */
     "RECOMP_APU_MIXDOWN_SENDS=0",
+    /* [audio] reverb = on: run the I3DL2 reverb of the effects image on
+     * bin 10, as the GP does on hardware. JSRF switches it on only in the
+     * sewers (Sewer Pipe preset, sub_00118170); everywhere else it sends
+     * "off" and the reverb is silent. */
+    "RECOMP_APU_REVERB=1",
     /* Reuse freed guest heap. Without it JSRF runs the heap out after
      * "Now Loading" (Beat.dat alloc fails -> JSRF_FATAL.ERR). */
     "RECOMP_HEAP_RECLAIM=1",
@@ -522,6 +527,8 @@ static const char k_jsrf_ini[] =
 "; every sound) or faithful (the plain interpolation the emulator used\n"
 "; before, with duller highs and faint metallic aliasing).\n"
 "quality = improved\n"
+"; Reverb: on (the original's echo in the sewer stages) or off.\n"
+"reverb = on\n"
 "\n"
 "[input]\n"
 "; Keyboard (and mouse buttons) as a controller, alongside a pad: on or off\n"
@@ -641,6 +648,7 @@ static const RecompConfigKey k_jsrf_keys[] = {
     { "input", "layout", "JSRF_KEY_LAYOUT", RECOMP_CFG_ENUM, 0, 0, k_layouts },
     { "audio", "music_pack", "JSRF_MUSIC_PACK", RECOMP_CFG_STRING, 0, 0, NULL },
     { "audio", "quality", "RECOMP_APU_RESAMPLER", RECOMP_CFG_ENUM, 0, 0, k_audio_quality },
+    { "audio", "reverb", "RECOMP_APU_REVERB", RECOMP_CFG_BOOL, 0, 0, NULL },
 };
 
 static void apply_key_layout(void)
