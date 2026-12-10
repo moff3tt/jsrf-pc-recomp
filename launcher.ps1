@@ -188,6 +188,19 @@ function Update-GameStatus {
         default { $sStatus.Text = 'Game: not set up yet. Choose your disc image or folder below.'; $sStatus.ForeColor = $pink }
     }
 }
+# Renaming a folder of files just written fails with "access denied" while
+# antivirus or a folder watcher still has one open; they let go within
+# seconds, so retry for up to ~30 s before giving up.
+function Rename-GameDir([string]$path, [string]$leaf) {
+    for ($i = 0; ; $i++) {
+        try { Rename-Item -LiteralPath $path $leaf -ErrorAction Stop; return }
+        catch {
+            if ($i -ge 60) { throw "Could not rename '$path' to '$leaf': $($_.Exception.Message) Close any program using it (or pause antivirus) and try again." }
+            $sFile.Text = 'Finishing (waiting for the files to be released)...'
+            [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 500
+        }
+    }
+}
 # Fills game.new from $fill, checks it, then swaps it in for game\. A failed
 # or cancelled setup leaves the old game\ as it was.
 function Install-Game([long]$need, [scriptblock]$fill) {
@@ -221,11 +234,11 @@ function Install-Game([long]$need, [scriptblock]$fill) {
             if ($own.Count) {
                 $old = Join-Path $root 'game.old'; $i = 2
                 while (Test-Path $old) { $old = Join-Path $root "game.old$i"; $i++ }
-                Rename-Item $gameDir (Split-Path -Leaf $old)
+                Rename-GameDir $gameDir (Split-Path -Leaf $old)
                 $kept = " The previous 'game' folder was kept as '$(Split-Path -Leaf $old)'; delete it if you do not need it."
             } else { Remove-Item -Recurse -Force $gameDir }
         }
-        Rename-Item $new 'game'
+        Rename-GameDir $new 'game'
         $sFile.Text = 'Done.' + $kept
     } catch {
         if (Test-Path $new) { Remove-Item -Recurse -Force $new -ErrorAction SilentlyContinue }
