@@ -524,6 +524,41 @@ void sub_0013C480(void)
     esp += 4;                                   /* ret */
 }
 
+/* ADX's stream-joint (SJ, its ring buffer between file reads and the
+ * decoder) lock is only a global counter: sub_001434D0 increments
+ * [0x261784], sub_001434F0 decrements it. On the Xbox nothing else ran
+ * meanwhile; on the host the main thread (e.g. the Garage BGM select starting
+ * and stopping previews) and the ADX server thread move the same ring buffer
+ * at once. sub_0013FBC0 then finds the chunk positions out of step, calls
+ * the SJ error callback, ADX's default one (sub_0013F900, "jmp $"), and the
+ * server spins forever holding the ADX lock: the game freezes. Take the
+ * same host lock as above (one lock, so no lock-order deadlock), keeping
+ * the guest counter as it was. */
+static __declspec(thread) int t_sj_depth;
+
+void sub_001434D0(void)
+{
+    InitOnceExecuteOnce(&s_adx_once, jsrf_adx_cs_init, NULL, NULL);
+    EnterCriticalSection(&s_adx_cs);
+    t_sj_depth++;
+    eax = MEM32(0x261784u);
+    MEM32(0x261784u) = eax + 1;
+    ecx = eax + 1;
+    esp += 4;                                   /* ret */
+}
+
+void sub_001434F0(void)
+{
+    eax = MEM32(0x261784u) - 1;
+    MEM32(0x261784u) = eax;
+    ecx = eax;
+    if (t_sj_depth > 0) {
+        t_sj_depth--;
+        LeaveCriticalSection(&s_adx_cs);
+    }
+    esp += 4;                                   /* ret */
+}
+
 /* ── HQ music pack (jsrf_music.c) ─────────────────────────────────────
  *
  * Two hooks, each the generated body unchanged plus one call:
